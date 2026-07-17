@@ -28,7 +28,7 @@ export interface SavedMessage {
 
 interface AgentProps {
   user: IUserDoc;
-  practiceMode?: "conversation" | "roleplay" | null;
+  practiceMode?: "casual" | "roleplay" | null;
   scenario?: RoleplayScenario | null;
 }
 
@@ -290,7 +290,7 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
           taglishMode: user.preferences.taglishMode,
           preferredTone: user.preferences.preferredTone,
           tagalogFeedbackStyle: user.preferences.tagalogFeedbackStyle ?? "natural",
-          mode: practiceMode ?? "conversation",
+          mode: practiceMode ?? "casual",
           scenario: scenario?.id ?? undefined,
         }),
       });
@@ -304,6 +304,7 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
           // Code-owned prompt: overriding the model block replaces the
           // dashboard's system prompt for this call.
           const built = buildSystemPrompt({
+            mode: scenario ? "roleplay" : "casual",
             taglishMode: user.preferences.taglishMode,
             preferredTone: user.preferences.preferredTone ?? "casual",
             tutorMode: user.preferences.tutorMode ?? "none",

@@ -12,6 +12,7 @@
 
 import { RoleplayScenario, buildRoleplayContext } from "@/lib/roleplay/scenarios";
 import { CONVERSATION_CONTRACT } from "./conversation-contract";
+import { CASUAL_IMMERSION_SECTION } from "./casual-immersion";
 import {
   BASE_PERSONA_INTRO,
   languageModeSection,
@@ -19,48 +20,57 @@ import {
   STYLE_SECTION,
   toneSection,
   TutorMode,
-  tutorModeSection,
   VOCABULARY_SCAFFOLDING_SECTION,
 } from "./base-persona";
 import { TAGALOG_AI_PROMPT_VERSION } from "./version";
 
+export type PracticeMode = "casual" | "roleplay";
+
 export interface PromptBuildOptions {
+  mode: PracticeMode;
   taglishMode: boolean;
   preferredTone: PreferredTone;
+  /**
+   * Live-correction preference. Deliberately unused by Casual Immersion
+   * (immersion never corrects mid-conversation; SRS §4.5, §8.1) — it applies
+   * to coaching-style modes.
+   */
   tutorMode: TutorMode;
+  /** Required when mode is "roleplay". */
   scenario?: RoleplayScenario | null;
 }
 
 export interface BuiltPrompt {
   systemPrompt: string;
   version: string;
-  mode: "conversation" | "roleplay";
+  mode: PracticeMode;
   /** Names of the composed components, for diagnostics and tests. */
   components: string[];
 }
 
 export function buildSystemPrompt(options: PromptBuildOptions): BuiltPrompt {
-  const { taglishMode, preferredTone, tutorMode, scenario } = options;
+  const { mode, taglishMode, preferredTone, scenario } = options;
 
-  if (scenario) {
+  if (mode === "roleplay") {
+    if (!scenario) throw new Error("Roleplay mode requires a scenario");
     // Roleplay replaces the base persona: the character IS the prompt.
-    const components = ["conversation-contract", `scenario:${scenario.id}`];
     return {
       systemPrompt: [CONVERSATION_CONTRACT, buildRoleplayContext(scenario)].join(
         "\n\n---\n\n"
       ),
       version: TAGALOG_AI_PROMPT_VERSION,
-      mode: "roleplay",
-      components,
+      mode,
+      components: ["conversation-contract", `scenario:${scenario.id}`],
     };
   }
 
+  // Casual Immersion: natural conversation, no live corrections.
   const components = [
     "conversation-contract",
     "base-persona",
+    "casual-immersion",
     `language-mode:${taglishMode ? "taglish" : "tagalog"}`,
     `tone:${preferredTone}`,
-    `tutor-mode:${tutorMode}`,
     "vocabulary-scaffolding",
     "style",
   ];
@@ -68,9 +78,9 @@ export function buildSystemPrompt(options: PromptBuildOptions): BuiltPrompt {
   const systemPrompt = [
     CONVERSATION_CONTRACT,
     BASE_PERSONA_INTRO,
+    CASUAL_IMMERSION_SECTION,
     languageModeSection(taglishMode),
     toneSection(preferredTone),
-    tutorModeSection(tutorMode),
     VOCABULARY_SCAFFOLDING_SECTION,
     STYLE_SECTION,
   ].join("\n\n---\n\n");
@@ -78,7 +88,7 @@ export function buildSystemPrompt(options: PromptBuildOptions): BuiltPrompt {
   return {
     systemPrompt,
     version: TAGALOG_AI_PROMPT_VERSION,
-    mode: "conversation",
+    mode,
     components,
   };
 }

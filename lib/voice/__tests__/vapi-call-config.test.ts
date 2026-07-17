@@ -3,6 +3,7 @@ import { buildAssistantOverrides, isCodePromptEnabled } from "../vapi-call-confi
 import { buildSystemPrompt } from "@/lib/prompts/prompt-builder";
 
 const built = buildSystemPrompt({
+  mode: "casual",
   taglishMode: false,
   preferredTone: "casual",
   tutorMode: "none",

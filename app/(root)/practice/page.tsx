@@ -9,7 +9,7 @@ export default function PracticePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
-  const [practiceMode, setPracticeMode] = useState<"conversation" | "roleplay" | null>(null);
+  const [practiceMode, setPracticeMode] = useState<"casual" | "roleplay" | null>(null);
   const [selectedScenario, setSelectedScenario] = useState<RoleplayScenario | null>(null);
 
   useEffect(() => {
@@ -83,13 +83,13 @@ export default function PracticePage() {
             <p className="text-zinc-300 text-sm md:text-base drop-shadow">Choose how you want to practice today.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
               <button
-                onClick={() => setPracticeMode("conversation")}
+                onClick={() => setPracticeMode("casual")}
                 className="text-left bg-zinc-950/80 backdrop-blur-md border border-white/20 rounded-2xl p-6 md:p-8 hover:border-[#A39DFF]/60 hover:bg-zinc-950/90 cursor-pointer transition-all"
               >
                 <div className="text-2xl md:text-4xl mb-3 md:mb-4">💬</div>
-                <h2 className="text-lg md:text-2xl font-bold text-white mb-1 md:mb-2">Free Conversation</h2>
+                <h2 className="text-lg md:text-2xl font-bold text-white mb-1 md:mb-2">Casual Immersion</h2>
                 <p className="text-sm md:text-base text-zinc-300">
-                  Open-ended chat with the AI tutor. Practice naturally on any topic.
+                  Just talk. Natural everyday Tagalog conversation — no lessons, no corrections, you do most of the talking.
                 </p>
               </button>
 
@@ -148,7 +148,7 @@ export default function PracticePage() {
         )}
 
         {/* Phase 3: Agent */}
-        {(practiceMode === "conversation" || (practiceMode === "roleplay" && selectedScenario)) && (
+        {(practiceMode === "casual" || (practiceMode === "roleplay" && selectedScenario)) && (
           <Agent user={user} practiceMode={practiceMode} scenario={selectedScenario} />
         )}
       </div>
