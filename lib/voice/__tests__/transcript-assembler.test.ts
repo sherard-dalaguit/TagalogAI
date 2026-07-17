@@ -232,6 +232,22 @@ describe("TranscriptAssembler", () => {
       expect(a.getActiveTurnPreview()?.text).toBe("Mabuti naman ako");
     });
 
+    it("stitches sliding-window partials at their word overlap", () => {
+      const a = new TranscriptAssembler();
+      a.handleFragment(frag("assistant", "como es ano balita", 1000, false));
+      a.handleFragment(frag("assistant", "ano balita sa iyo ngayon", 1400, false));
+
+      expect(a.getActiveTurnPreview()?.text).toBe("como es ano balita sa iyo ngayon");
+    });
+
+    it("stitches overlap across a mid-sentence final despite punctuation differences", () => {
+      const a = new TranscriptAssembler();
+      a.handleFragment(frag("user", "Mabuti naman ako", 1000));
+      a.handleFragment(frag("user", "ako, wala akong plano", 1500, false));
+
+      expect(a.getActiveTurnPreview()?.text).toBe("Mabuti naman ako, wala akong plano");
+    });
+
     it("returns null when nothing is in progress", () => {
       const a = new TranscriptAssembler();
       a.handleFragment(frag("user", "Tapos na.", 1000));

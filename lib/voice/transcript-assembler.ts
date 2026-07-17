@@ -41,17 +41,46 @@ function joinFragmentText(existing: string, incoming: string): string {
   return `${existing} ${incoming}`.replace(/\s+/g, " ").trim();
 }
 
+/** Word comparison that ignores case and surrounding punctuation ("balita," ≈ "balita"). */
+function wordKey(word: string): string {
+  return word.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+}
+
+/**
+ * Joins two texts by stitching at the longest word-level overlap between the
+ * tail of `existing` and the head of `incoming`. Handles sliding-window ASR
+ * output where consecutive events repeat some words:
+ *   "como es ano balita" + "ano balita sa iyo" → "como es ano balita sa iyo".
+ * Falls back to a plain append when there is no overlap.
+ */
+function joinWithOverlap(existing: string, incoming: string): string {
+  const prevWords = existing.split(/\s+/);
+  const nextWords = incoming.split(/\s+/);
+  const maxOverlap = Math.min(prevWords.length, nextWords.length);
+
+  for (let k = maxOverlap; k > 0; k--) {
+    const tail = prevWords.slice(-k).map(wordKey).join(" ");
+    const head = nextWords.slice(0, k).map(wordKey).join(" ");
+    if (tail && tail === head) {
+      // Keep the incoming words at the seam — the newer hypothesis usually
+      // carries better punctuation ("ako" vs "ako,").
+      return [...prevWords.slice(0, prevWords.length - k), ...nextWords].join(" ");
+    }
+  }
+  return joinFragmentText(existing, incoming);
+}
+
 /**
  * Combines a turn's text with an incoming fragment without duplicating
  * cumulative content: a superset replaces, a repeated tail is dropped,
- * anything else is appended.
+ * overlapping windows are stitched, anything else is appended.
  */
 function mergeTurnText(existing: string, incoming: string): string {
   const prev = normalizeForComparison(existing);
   const next = normalizeForComparison(incoming);
   if (next.startsWith(prev)) return incoming;
   if (prev.startsWith(next) || prev.endsWith(next)) return existing;
-  return joinFragmentText(existing, incoming);
+  return joinWithOverlap(existing, incoming);
 }
 
 export class TranscriptAssembler {
