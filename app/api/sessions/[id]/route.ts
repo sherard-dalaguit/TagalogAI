@@ -27,7 +27,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   const { id } = await params;
   const body = await request.json();
-  const { transcript, endedAt, durationSeconds, isFavorited, title } = body;
+  const { transcript, rawTranscript, cleanupVersion, endedAt, durationSeconds, isFavorited, title } = body;
 
   const session = await auth();
   const user = session?.user;
@@ -40,6 +40,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   const updateData: any = {};
   if (transcript !== undefined) updateData.transcript = transcript;
+  if (rawTranscript !== undefined) updateData.rawTranscript = rawTranscript;
+  if (cleanupVersion !== undefined) updateData.cleanupVersion = cleanupVersion;
   if (endedAt) updateData.endedAt = new Date(endedAt);
   if (durationSeconds !== undefined) updateData.durationSeconds = durationSeconds;
   if (isFavorited !== undefined) updateData.isFavorited = isFavorited;

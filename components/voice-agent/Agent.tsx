@@ -7,6 +7,7 @@ import {IUserDoc} from "@/database/user.model";
 import {RoleplayScenario, buildRoleplayContext} from "@/lib/roleplay/scenarios";
 import {attachTranscriptDiagnostics} from "@/lib/voice/transcript-diagnostics";
 import {TranscriptAssembler} from "@/lib/voice/transcript-assembler";
+import {cleanTurns, TRANSCRIPT_CLEANUP_VERSION} from "@/lib/voice/transcript-normalizer";
 import {ConversationTurn} from "@/lib/voice/types";
 import TranscriptEditModal from "./TranscriptEditModal";
 
@@ -49,6 +50,7 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
 
   const [showTranscriptEditor, setShowTranscriptEditor] = useState(false);
   const [transcriptSnapshot, setTranscriptSnapshot] = useState<SavedMessage[]>([]);
+  const [rawTurnsSnapshot, setRawTurnsSnapshot] = useState<ConversationTurn[]>([]);
   const [frozenCallDuration, setFrozenCallDuration] = useState<number>(0);
 
   const assemblerRef = useRef<TranscriptAssembler | null>(null);
@@ -202,6 +204,13 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
           speaker: m.role === 'assistant' ? 'ai' : 'user',
           text: m.content
         })),
+        rawTranscript: rawTurnsSnapshot.map((t, i) => ({
+          order: i,
+          speaker: t.speaker === 'assistant' ? 'ai' : 'user',
+          text: t.text,
+          interrupted: t.interrupted,
+        })),
+        cleanupVersion: TRANSCRIPT_CLEANUP_VERSION,
         endedAt: new Date(),
         durationSeconds: effectiveDuration,
       }),
@@ -245,7 +254,8 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
   useEffect(() => {
     if (callStatus !== CallStatus.FINISHED) return;
 
-    const snapshotMsgs = [...messages];
+    const rawTurns = assemblerRef.current!.getTurns();
+    const cleanedTurns = cleanTurns(rawTurns);
     const snapshotDuration = currentCallDuration;
 
     if (snapshotDuration > 0) {
@@ -253,7 +263,8 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
       setCurrentCallDuration(0);
     }
 
-    setTranscriptSnapshot(snapshotMsgs);
+    setRawTurnsSnapshot(rawTurns);
+    setTranscriptSnapshot(turnsToSavedMessages(cleanedTurns));
     setFrozenCallDuration(snapshotDuration);
     setShowTranscriptEditor(true);
   }, [callStatus]) // Only trigger on status change

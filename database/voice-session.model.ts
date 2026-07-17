@@ -4,6 +4,7 @@ export interface ITranscriptMessage {
   order?: number;
   speaker: "user" | "ai" | "unknown";
   text: string;
+  interrupted?: boolean;
 }
 
 export interface IVoiceSession {
@@ -14,7 +15,12 @@ export interface IVoiceSession {
   mode?: "conversation" | "beginner" | "repeat_after_me" | "speak_like_a_local" | "assessment" | "roleplay";
   scenario?: string;
 
+  /** Cleaned turns (display, review, analysis). May be user-edited post-call. */
   transcript: ITranscriptMessage[];
+  /** Verbatim assembled turns before normalization and user edits. */
+  rawTranscript?: ITranscriptMessage[];
+  /** Version of the deterministic cleanup applied to produce `transcript`. */
+  cleanupVersion?: string;
 
   correctionIntensity: "minimal" | "moderate" | "aggressive";
   taglishMode: boolean;
@@ -39,6 +45,7 @@ const TranscriptMessageSchema = new Schema<ITranscriptMessage>(
     order: { type: Number },
     speaker: { type: String, enum: ["user", "ai", "unknown"], required: true },
     text: { type: String, required: true },
+    interrupted: { type: Boolean },
   }
 )
 
@@ -53,6 +60,8 @@ const VoiceSessionSchema = new Schema<IVoiceSession>(
     scenario: { type: String },
 
     transcript: { type: [TranscriptMessageSchema], required: true },
+    rawTranscript: { type: [TranscriptMessageSchema] },
+    cleanupVersion: { type: String },
 
     correctionIntensity: { type: String, enum: ["minimal", "moderate", "aggressive"], default: "moderate", required: true },
     taglishMode: { type: Boolean, default: false, required: true },
