@@ -6,6 +6,8 @@ import {cn} from "@/lib/utils";
 import {IUserDoc} from "@/database/user.model";
 import {RoleplayScenario, buildRoleplayContext} from "@/lib/roleplay/scenarios";
 import {attachTranscriptDiagnostics} from "@/lib/voice/transcript-diagnostics";
+import {buildAssistantOverrides, isCodePromptEnabled} from "@/lib/voice/vapi-call-config";
+import {buildSystemPrompt, logPromptDiagnostics, promptHash} from "@/lib/prompts/prompt-builder";
 import {TranscriptAssembler} from "@/lib/voice/transcript-assembler";
 import {cleanTurns, TRANSCRIPT_CLEANUP_VERSION} from "@/lib/voice/transcript-normalizer";
 import {ConversationTurn} from "@/lib/voice/types";
@@ -293,16 +295,40 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
       const sessionData = await sessionRes.json();
       if (sessionData.success) {
         setSessionId(sessionData.data._id);
-        await vapi.start(process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID!, {
-          variableValues: {
-            taglishMode: user.preferences.taglishMode ? "enabled" : "disabled",
+
+        const assistantId = process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID!;
+
+        if (isCodePromptEnabled()) {
+          // Code-owned prompt: overriding the model block replaces the
+          // dashboard's system prompt for this call.
+          const built = buildSystemPrompt({
+            taglishMode: user.preferences.taglishMode,
             preferredTone: user.preferences.preferredTone ?? "casual",
             tutorMode: user.preferences.tutorMode ?? "none",
-            roleplayContext: scenario
-              ? buildRoleplayContext(scenario)
-              : "BASE PERSONA MODE ACTIVE. Apply the instructions below and continue with a general Tagalog conversation practice.",
-          },
-        });
+            scenario,
+          });
+          logPromptDiagnostics({
+            version: built.version,
+            mode: built.mode,
+            components: built.components,
+            usedDashboardAssistantId: true,
+            overridesSent: true,
+            promptHash: promptHash(built.systemPrompt),
+          });
+          await vapi.start(assistantId, buildAssistantOverrides(built));
+        } else {
+          // Legacy rollback path: dashboard prompt + template variables.
+          await vapi.start(assistantId, {
+            variableValues: {
+              taglishMode: user.preferences.taglishMode ? "enabled" : "disabled",
+              preferredTone: user.preferences.preferredTone ?? "casual",
+              tutorMode: user.preferences.tutorMode ?? "none",
+              roleplayContext: scenario
+                ? buildRoleplayContext(scenario)
+                : "BASE PERSONA MODE ACTIVE. Apply the instructions below and continue with a general Tagalog conversation practice.",
+            },
+          });
+        }
       } else {
         console.error("Failed to create session");
         setCallStatus(CallStatus.INACTIVE);
