@@ -14,6 +14,14 @@ import { RoleplayScenario, buildRoleplayContext } from "@/lib/roleplay/scenarios
 import { CONVERSATION_CONTRACT } from "./conversation-contract";
 import { CASUAL_IMMERSION_SECTION } from "./casual-immersion";
 import {
+  COACH_CORRECTION_RULES,
+  COACH_INTRO,
+  CoachActivity,
+  coachActivitySection,
+  CorrectionIntensity,
+  correctionIntensitySection,
+} from "./conversation-coach";
+import {
   BASE_PERSONA_INTRO,
   languageModeSection,
   PreferredTone,
@@ -24,7 +32,7 @@ import {
 } from "./base-persona";
 import { TAGALOG_AI_PROMPT_VERSION } from "./version";
 
-export type PracticeMode = "casual" | "roleplay";
+export type PracticeMode = "casual" | "coach" | "roleplay";
 
 export interface PromptBuildOptions {
   mode: PracticeMode;
@@ -38,6 +46,10 @@ export interface PromptBuildOptions {
   tutorMode: TutorMode;
   /** Required when mode is "roleplay". */
   scenario?: RoleplayScenario | null;
+  /** Coach mode only. Defaults to guided conversation. */
+  coachActivity?: CoachActivity;
+  /** Coach mode only. How often to intervene; defaults to moderate. */
+  correctionIntensity?: CorrectionIntensity;
 }
 
 export interface BuiltPrompt {
@@ -61,6 +73,38 @@ export function buildSystemPrompt(options: PromptBuildOptions): BuiltPrompt {
       version: TAGALOG_AI_PROMPT_VERSION,
       mode,
       components: ["conversation-contract", `scenario:${scenario.id}`],
+    };
+  }
+
+  if (mode === "coach") {
+    const activity = options.coachActivity ?? "guided-conversation";
+    const intensity = options.correctionIntensity ?? "moderate";
+
+    const components = [
+      "conversation-contract",
+      "coach-intro",
+      "coach-correction-rules",
+      `correction-intensity:${intensity}`,
+      `coach-activity:${activity}`,
+      `language-mode:${taglishMode ? "taglish" : "tagalog"}`,
+      "vocabulary-scaffolding",
+    ];
+
+    const systemPrompt = [
+      CONVERSATION_CONTRACT,
+      COACH_INTRO,
+      COACH_CORRECTION_RULES,
+      correctionIntensitySection(intensity),
+      coachActivitySection(activity),
+      languageModeSection(taglishMode),
+      VOCABULARY_SCAFFOLDING_SECTION,
+    ].join("\n\n---\n\n");
+
+    return {
+      systemPrompt,
+      version: TAGALOG_AI_PROMPT_VERSION,
+      mode,
+      components,
     };
   }
 

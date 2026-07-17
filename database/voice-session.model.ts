@@ -12,7 +12,7 @@ export interface IVoiceSession {
 
   title?: string;
 
-  mode?: "casual" | "conversation" | "beginner" | "repeat_after_me" | "speak_like_a_local" | "assessment" | "roleplay";
+  mode?: "casual" | "coach" | "conversation" | "beginner" | "repeat_after_me" | "speak_like_a_local" | "assessment" | "roleplay";
   scenario?: string;
 
   /** Cleaned turns (display, review, analysis). May be user-edited post-call. */
@@ -56,7 +56,7 @@ const VoiceSessionSchema = new Schema<IVoiceSession>(
 
     title: { type: String },
 
-    mode: { type: String, enum: ["casual", "conversation", "beginner", "repeat_after_me", "speak_like_a_local", "assessment", "roleplay"] },
+    mode: { type: String, enum: ["casual", "coach", "conversation", "beginner", "repeat_after_me", "speak_like_a_local", "assessment", "roleplay"] },
     scenario: { type: String },
 
     transcript: { type: [TranscriptMessageSchema], required: true },

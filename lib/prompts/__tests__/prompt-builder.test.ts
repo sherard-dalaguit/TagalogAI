@@ -69,6 +69,54 @@ describe("buildSystemPrompt — casual immersion mode", () => {
   });
 });
 
+describe("buildSystemPrompt — conversation coach mode", () => {
+  const coachOptions = { ...baseOptions, mode: "coach" as const };
+
+  it("composes contract, coaching rules, intensity, activity, and language sections", () => {
+    const built = buildSystemPrompt(coachOptions);
+
+    expect(built.mode).toBe("coach");
+    expect(built.systemPrompt.startsWith("# Conversation Contract")).toBe(true);
+    expect(built.systemPrompt).toContain("# Coaching Rules");
+    expect(built.systemPrompt).toContain("at most ONE correction per turn");
+    expect(built.systemPrompt).toContain("Mas natural: 'Hindi ko pa siya nakakausap.'");
+    expect(built.systemPrompt).toContain("# Language Mode");
+    expect(built.components).toContain("coach-correction-rules");
+  });
+
+  it("defaults to guided conversation at moderate intensity", () => {
+    const built = buildSystemPrompt(coachOptions);
+    expect(built.systemPrompt).toContain("# Activity: Guided Conversation");
+    expect(built.systemPrompt).toContain("Correction intensity: normal");
+  });
+
+  it("maps each correction intensity distinctly", () => {
+    const minimal = buildSystemPrompt({ ...coachOptions, correctionIntensity: "minimal" });
+    const aggressive = buildSystemPrompt({ ...coachOptions, correctionIntensity: "aggressive" });
+
+    expect(minimal.systemPrompt).toContain("Correction intensity: light");
+    expect(aggressive.systemPrompt).toContain("Correction intensity: intensive");
+    expect(aggressive.systemPrompt).toContain("still only one at a time");
+  });
+
+  it("includes the selected activity with its drill instructions", () => {
+    const storytelling = buildSystemPrompt({ ...coachOptions, coachActivity: "storytelling" });
+    const rapidFire = buildSystemPrompt({ ...coachOptions, coachActivity: "rapid-fire" });
+    const expansion = buildSystemPrompt({ ...coachOptions, coachActivity: "sentence-expansion" });
+
+    expect(storytelling.systemPrompt).toContain("Noong una");
+    expect(storytelling.systemPrompt).toContain("without interrupting");
+    expect(rapidFire.systemPrompt).toContain("under ten words");
+    expect(expansion.systemPrompt).toContain("only AFTER they have tried");
+  });
+
+  it("does not include the casual persona", () => {
+    const built = buildSystemPrompt(coachOptions);
+    expect(built.systemPrompt).not.toContain("friendly young woman from Manila");
+    expect(built.systemPrompt).not.toContain("# Casual Immersion Mode");
+  });
+});
+
 describe("buildSystemPrompt — roleplay mode", () => {
   const scenario = SCENARIOS[0];
   const roleplayOptions = { ...baseOptions, mode: "roleplay" as const, scenario };

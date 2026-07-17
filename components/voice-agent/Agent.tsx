@@ -8,6 +8,7 @@ import {RoleplayScenario, buildRoleplayContext} from "@/lib/roleplay/scenarios";
 import {attachTranscriptDiagnostics} from "@/lib/voice/transcript-diagnostics";
 import {buildAssistantOverrides, isCodePromptEnabled} from "@/lib/voice/vapi-call-config";
 import {buildSystemPrompt, logPromptDiagnostics, promptHash} from "@/lib/prompts/prompt-builder";
+import {CoachActivity} from "@/lib/prompts/conversation-coach";
 import {TranscriptAssembler} from "@/lib/voice/transcript-assembler";
 import {cleanTurns, TRANSCRIPT_CLEANUP_VERSION} from "@/lib/voice/transcript-normalizer";
 import {ConversationTurn} from "@/lib/voice/types";
@@ -28,8 +29,9 @@ export interface SavedMessage {
 
 interface AgentProps {
   user: IUserDoc;
-  practiceMode?: "casual" | "roleplay" | null;
+  practiceMode?: "casual" | "coach" | "roleplay" | null;
   scenario?: RoleplayScenario | null;
+  coachActivity?: CoachActivity | null;
 }
 
 function turnsToSavedMessages(turns: ConversationTurn[]): SavedMessage[] {
@@ -37,7 +39,7 @@ function turnsToSavedMessages(turns: ConversationTurn[]): SavedMessage[] {
 }
 
 
-const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
+const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
   const router = useRouter();
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [callStatus, setCallStatus] = useState<CallStatus>(CallStatus.INACTIVE);
@@ -304,11 +306,13 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
           // Code-owned prompt: overriding the model block replaces the
           // dashboard's system prompt for this call.
           const built = buildSystemPrompt({
-            mode: scenario ? "roleplay" : "casual",
+            mode: practiceMode ?? (scenario ? "roleplay" : "casual"),
             taglishMode: user.preferences.taglishMode,
             preferredTone: user.preferences.preferredTone ?? "casual",
             tutorMode: user.preferences.tutorMode ?? "none",
             scenario,
+            coachActivity: coachActivity ?? undefined,
+            correctionIntensity: user.preferences.correctionIntensity ?? "moderate",
           });
           logPromptDiagnostics({
             version: built.version,

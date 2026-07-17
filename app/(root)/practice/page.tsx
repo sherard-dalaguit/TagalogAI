@@ -4,13 +4,22 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Agent from "@/components/voice-agent/Agent";
 import { SCENARIOS, RoleplayScenario } from "@/lib/roleplay/scenarios";
+import { CoachActivity } from "@/lib/prompts/conversation-coach";
+
+const COACH_ACTIVITIES: { id: CoachActivity; title: string; description: string }[] = [
+  { id: "guided-conversation", title: "Guided Conversation", description: "Natural conversation with targeted corrections along the way." },
+  { id: "storytelling", title: "Storytelling Drill", description: "Tell 30–120 second stories using noong una, tapos, kaya, sa huli." },
+  { id: "rapid-fire", title: "Rapid-Fire Drill", description: "Quick questions, fast answers. Train word retrieval under pressure." },
+  { id: "sentence-expansion", title: "Sentence Expansion", description: "Start small, then grow your sentences with when, where, and why." },
+];
 
 export default function PracticePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
-  const [practiceMode, setPracticeMode] = useState<"casual" | "roleplay" | null>(null);
+  const [practiceMode, setPracticeMode] = useState<"casual" | "coach" | "roleplay" | null>(null);
   const [selectedScenario, setSelectedScenario] = useState<RoleplayScenario | null>(null);
+  const [selectedActivity, setSelectedActivity] = useState<CoachActivity | null>(null);
 
   useEffect(() => {
     async function init() {
@@ -81,7 +90,7 @@ export default function PracticePage() {
         {practiceMode === null && (
           <div className="flex flex-col gap-6">
             <p className="text-zinc-300 text-sm md:text-base drop-shadow">Choose how you want to practice today.</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
               <button
                 onClick={() => setPracticeMode("casual")}
                 className="text-left bg-zinc-950/80 backdrop-blur-md border border-white/20 rounded-2xl p-6 md:p-8 hover:border-[#A39DFF]/60 hover:bg-zinc-950/90 cursor-pointer transition-all"
@@ -90,6 +99,17 @@ export default function PracticePage() {
                 <h2 className="text-lg md:text-2xl font-bold text-white mb-1 md:mb-2">Casual Immersion</h2>
                 <p className="text-sm md:text-base text-zinc-300">
                   Just talk. Natural everyday Tagalog conversation — no lessons, no corrections, you do most of the talking.
+                </p>
+              </button>
+
+              <button
+                onClick={() => setPracticeMode("coach")}
+                className="text-left bg-zinc-950/80 backdrop-blur-md border border-white/20 rounded-2xl p-6 md:p-8 hover:border-[#A39DFF]/60 hover:bg-zinc-950/90 cursor-pointer transition-all"
+              >
+                <div className="text-2xl md:text-4xl mb-3 md:mb-4">🎯</div>
+                <h2 className="text-lg md:text-2xl font-bold text-white mb-1 md:mb-2">Conversation Coach</h2>
+                <p className="text-sm md:text-base text-zinc-300">
+                  Targeted corrections and drills — one fix at a time, without killing the flow.
                 </p>
               </button>
 
@@ -103,6 +123,34 @@ export default function PracticePage() {
                   Practice real Filipino interactions — ordering food, asking directions, and more.
                 </p>
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* Phase 2b: Coach Activity Grid */}
+        {practiceMode === "coach" && !selectedActivity && (
+          <div className="flex flex-col gap-6">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setPracticeMode(null)}
+                className="text-sm md:text-base text-zinc-300 hover:text-white transition-colors drop-shadow"
+              >
+                ← Back
+              </button>
+              <p className="text-zinc-300 text-sm md:text-base drop-shadow">Pick a coaching activity.</p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {COACH_ACTIVITIES.map((a) => (
+                <button
+                  key={a.id}
+                  onClick={() => setSelectedActivity(a.id)}
+                  className="text-left bg-zinc-950/80 backdrop-blur-md border border-white/20 rounded-2xl p-5 md:p-6 hover:border-[#A39DFF]/60 hover:bg-zinc-950/90 cursor-pointer transition-all flex flex-col gap-2"
+                >
+                  <h3 className="text-sm md:text-base font-bold text-white leading-snug">{a.title}</h3>
+                  <p className="text-xs md:text-sm text-zinc-300 leading-snug">{a.description}</p>
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -148,8 +196,15 @@ export default function PracticePage() {
         )}
 
         {/* Phase 3: Agent */}
-        {(practiceMode === "casual" || (practiceMode === "roleplay" && selectedScenario)) && (
-          <Agent user={user} practiceMode={practiceMode} scenario={selectedScenario} />
+        {(practiceMode === "casual" ||
+          (practiceMode === "roleplay" && selectedScenario) ||
+          (practiceMode === "coach" && selectedActivity)) && (
+          <Agent
+            user={user}
+            practiceMode={practiceMode}
+            scenario={selectedScenario}
+            coachActivity={selectedActivity}
+          />
         )}
       </div>
     </div>
