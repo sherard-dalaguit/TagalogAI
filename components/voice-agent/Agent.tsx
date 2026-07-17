@@ -128,7 +128,9 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
     const syncFromAssembler = () => {
       const assembler = assemblerRef.current!;
       setMessages(turnsToSavedMessages(assembler.getTurns()));
-      setActivePartial(assembler.getActivePartial()?.text ?? null);
+      // Preview = last open turn + active partial, so the live row grows
+      // smoothly even when the provider finalizes mid-sentence chunks.
+      setActivePartial(assembler.getActiveTurnPreview()?.text ?? null);
     };
 
     const onCallEnd = () => {

@@ -236,4 +236,34 @@ export class TranscriptAssembler {
   getActivePartial(): ActiveTranscriptBuffer | null {
     return this.activeBuffer ? { ...this.activeBuffer } : null;
   }
+
+  /**
+   * Live-display text for the utterance in progress: the active partial joined
+   * onto the last turn when that partial would merge into it once finalized.
+   * Without this, providers that finalize mid-sentence chunks make the live row
+   * "stutter" — showing only the newest audio window instead of the growing
+   * sentence.
+   */
+  getActiveTurnPreview(): { speaker: TranscriptSpeaker; text: string } | null {
+    const buffer = this.activeBuffer;
+    if (!buffer) return null;
+
+    const lastTurn = this.turns[this.turns.length - 1];
+    const wouldMerge =
+      lastTurn &&
+      this.shouldMergeIntoTurn(lastTurn, {
+        speaker: buffer.speaker,
+        text: buffer.text,
+        isFinal: true,
+        receivedAt: buffer.startedAt,
+      });
+
+    if (wouldMerge) {
+      return {
+        speaker: buffer.speaker,
+        text: mergeTurnText(lastTurn.text, buffer.text),
+      };
+    }
+    return { speaker: buffer.speaker, text: buffer.text };
+  }
 }

@@ -190,6 +190,55 @@ describe("TranscriptAssembler", () => {
     expect(a.getActivePartial()).toBeNull();
   });
 
+  describe("getActiveTurnPreview (live display)", () => {
+    it("joins the active partial onto the open turn when the provider finalizes mid-sentence", () => {
+      const a = new TranscriptAssembler();
+      // Provider finalizes the first chunk mid-sentence, partials continue in a new window.
+      a.handleFragment(frag("user", "Mabuti naman", 1000));
+      a.handleFragment(frag("user", "ako, wala akong", 1600, false));
+
+      expect(a.getActiveTurnPreview()).toEqual({
+        speaker: "user",
+        text: "Mabuti naman ako, wala akong",
+      });
+
+      a.handleFragment(frag("user", "ako, wala akong plano para sa", 2000, false));
+      expect(a.getActiveTurnPreview()?.text).toBe(
+        "Mabuti naman ako, wala akong plano para sa"
+      );
+    });
+
+    it("shows the partial alone when there is no open same-speaker turn", () => {
+      const a = new TranscriptAssembler();
+      a.handleFragment(frag("assistant", "Kumusta ang weekend mo?", 1000));
+      a.handleFragment(frag("user", "Mabuti naman", 1500, false));
+
+      expect(a.getActiveTurnPreview()).toEqual({ speaker: "user", text: "Mabuti naman" });
+    });
+
+    it("shows the partial alone after a long pause that would start a new turn", () => {
+      const a = new TranscriptAssembler();
+      a.handleFragment(frag("user", "Tapos na ako.", 1000));
+      a.handleFragment(frag("user", "Isa pa pala", 6000, false));
+
+      expect(a.getActiveTurnPreview()?.text).toBe("Isa pa pala");
+    });
+
+    it("does not duplicate text when partials repeat already-finalized content", () => {
+      const a = new TranscriptAssembler();
+      a.handleFragment(frag("user", "Mabuti naman", 1000));
+      a.handleFragment(frag("user", "Mabuti naman ako", 1500, false));
+
+      expect(a.getActiveTurnPreview()?.text).toBe("Mabuti naman ako");
+    });
+
+    it("returns null when nothing is in progress", () => {
+      const a = new TranscriptAssembler();
+      a.handleFragment(frag("user", "Tapos na.", 1000));
+      expect(a.getActiveTurnPreview()).toBeNull();
+    });
+  });
+
   it("reset clears all state", () => {
     const a = new TranscriptAssembler();
     a.handleFragment(frag("user", "Kumusta", 1000));
