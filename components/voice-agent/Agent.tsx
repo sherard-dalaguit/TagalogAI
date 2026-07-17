@@ -5,6 +5,7 @@ import Image from "next/image";
 import {cn} from "@/lib/utils";
 import {IUserDoc} from "@/database/user.model";
 import {RoleplayScenario, buildRoleplayContext} from "@/lib/roleplay/scenarios";
+import {attachTranscriptDiagnostics} from "@/lib/voice/transcript-diagnostics";
 import TranscriptEditModal from "./TranscriptEditModal";
 
 enum CallStatus {
@@ -115,6 +116,9 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
       clearInterval(syncInterval);
     };
   }, [callStatus, callStartTime, dailyTimeUsed, dailyLimit, sessionId]);
+
+  // Dev-only: log raw Vapi transcript events to verify real event behavior (no-op in prod).
+  useEffect(() => attachTranscriptDiagnostics(vapi), []);
 
   useEffect(() => {
     const onCallStart = () => {
