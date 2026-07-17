@@ -1,11 +1,13 @@
 import {vapi} from "@/lib/vapi.sdk";
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {useRouter} from "next/navigation";
 import Image from "next/image";
 import {cn} from "@/lib/utils";
 import {IUserDoc} from "@/database/user.model";
 import {RoleplayScenario, buildRoleplayContext} from "@/lib/roleplay/scenarios";
 import {attachTranscriptDiagnostics} from "@/lib/voice/transcript-diagnostics";
+import {TranscriptAssembler} from "@/lib/voice/transcript-assembler";
+import {ConversationTurn} from "@/lib/voice/types";
 import TranscriptEditModal from "./TranscriptEditModal";
 
 enum CallStatus {
@@ -27,20 +29,8 @@ interface AgentProps {
   scenario?: RoleplayScenario | null;
 }
 
-function mergeMessages(msgs: SavedMessage[]) {
-  const out: SavedMessage[] = [];
-  const MERGE_WINDOW_MS = 1200;
-
-  for (const m of msgs) {
-    const last = out[out.length - 1];
-    if (last && last.role === m.role && (m.ts - last.ts) < MERGE_WINDOW_MS) {
-      last.ts = m.ts;
-      last.content = `${last.content} ${m.content}`.replace(/\s+/g, ' ').trim();
-    } else {
-      out.push({ ...m });
-    }
-  }
-  return out;
+function turnsToSavedMessages(turns: ConversationTurn[]): SavedMessage[] {
+  return turns.map((t) => ({ role: t.speaker, content: t.text, ts: t.endedAt }));
 }
 
 
@@ -61,9 +51,9 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
   const [transcriptSnapshot, setTranscriptSnapshot] = useState<SavedMessage[]>([]);
   const [frozenCallDuration, setFrozenCallDuration] = useState<number>(0);
 
-  const MERGE_WINDOW_MS = 1800;
-
-  console.log('Agent received userImage:', user.image)
+  const assemblerRef = useRef<TranscriptAssembler | null>(null);
+  if (assemblerRef.current === null) assemblerRef.current = new TranscriptAssembler();
+  const [activePartial, setActivePartial] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchUsage = async () => {
@@ -80,6 +70,12 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
     };
     fetchUsage();
   }, []);
+
+  async function handleDisconnect() {
+    if (callStatus === CallStatus.FINISHED) return;
+    setCallStatus(CallStatus.FINISHED);
+    await vapi.stop();
+  }
 
   useEffect(() => {
     let interval: NodeJS.Timeout;
@@ -125,43 +121,39 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
       setCallStatus(CallStatus.ACTIVE);
       setCallStartTime(Date.now());
     };
+    const syncFromAssembler = () => {
+      const assembler = assemblerRef.current!;
+      setMessages(turnsToSavedMessages(assembler.getTurns()));
+      setActivePartial(assembler.getActivePartial()?.text ?? null);
+    };
+
     const onCallEnd = () => {
-      setCallStatus(prevStatus => {
-        if (prevStatus === CallStatus.FINISHED) return prevStatus;
-        
-        // Use a functional update to get the latest currentCallDuration
-        // Wait, currentCallDuration is also a state, so we can't easily access it here
-        // without it being a dependency. But onCallEnd is inside a useEffect with [] dependency.
-        // This is a classic React problem.
-        return CallStatus.FINISHED;
-      });
+      // Flush any in-flight partial: a final may never arrive once the call ends.
+      assemblerRef.current!.endCall();
+      syncFromAssembler();
+      setCallStatus(prevStatus =>
+        prevStatus === CallStatus.FINISHED ? prevStatus : CallStatus.FINISHED
+      );
       setCallStartTime(null);
     };
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const onMessage = (message: any) => {
       if (message.type !== 'transcript') return;
-      if (message.transcriptType !== 'final') return;
 
-      const role = message.role as SavedMessage['role'];
+      const role = message.role;
+      if (role !== 'user' && role !== 'assistant') return;
+
       const text = (message.transcript ?? '').trim();
       if (!text) return;
 
-      const now = Date.now();
-
-      setMessages(prev => {
-        const last = prev[prev.length - 1];
-
-        if (last && last.role === role && (now - last.ts) < MERGE_WINDOW_MS) {
-          const merged = {
-            ...last,
-            ts: now,
-            content: `${last.content} ${text}`.replace(/\s+/g, ' ').trim(),
-          };
-          return [...prev.slice(0, -1), merged];
-        }
-
-        return [...prev, { role, content: text, ts: now }];
+      assemblerRef.current!.handleFragment({
+        speaker: role,
+        text,
+        isFinal: message.transcriptType === 'final',
+        receivedAt: Date.now(),
       });
+      syncFromAssembler();
     };
 
     const onSpeechStart = () => setIsSpeaking(true);
@@ -197,7 +189,8 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
 
     console.log('Generating feedback for', messages.length, 'messages');
 
-    const merged = mergeMessages(messages);
+    // Turns arrive already merged by the TranscriptAssembler.
+    const merged = messages;
 
     // 1. Update the session with the transcript and duration
     const sessionRes = await fetch(`/api/sessions/${sessionId}`, {
@@ -267,6 +260,9 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
 
   const handleCall = async () => {
     setCallStatus(CallStatus.CONNECTING);
+    assemblerRef.current!.reset();
+    setMessages([]);
+    setActivePartial(null);
 
     try {
       const sessionRes = await fetch("/api/sessions", {
@@ -306,12 +302,6 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
     }
   }
 
-  const handleDisconnect = async () => {
-    if (callStatus === CallStatus.FINISHED) return;
-    setCallStatus(CallStatus.FINISHED);
-    await vapi.stop();
-  }
-
   const handleTranscriptConfirm = (edited: SavedMessage[]) => {
     setShowTranscriptEditor(false);
     handleGenerateFeedback(edited, frozenCallDuration);
@@ -329,7 +319,8 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const latestMessage = messages[messages.length - 1]?.content;
+  // Prefer the live in-progress utterance; fall back to the last finalized turn.
+  const latestMessage = activePartial ?? messages[messages.length - 1]?.content;
   const isCallInactiveOrFinished = callStatus === CallStatus.INACTIVE || callStatus === CallStatus.FINISHED;
 
   return (
@@ -404,7 +395,7 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
         </div>
       </div>
 
-      {messages.length > 0 && (
+      {(messages.length > 0 || activePartial) && (
         <div className="bg-linear-to-b from-[#4B4D4F] to-[#4B4D4F33] p-0.5 rounded-2xl w-full mt-10">
           <div className="bg-linear-to-b from-[#1A1C20] to-[#08090D] rounded-2xl min-h-12 px-5 py-3 flex items-center justify-center">
             <p key={latestMessage} className={cn('text-lg text-center text-white transition-opacity duration-500 opacity-0', 'animate-fadeIn opacity-100')}>
