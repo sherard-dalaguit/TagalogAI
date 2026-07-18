@@ -48,7 +48,7 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
 
   const [isGeneratingFeedback, setIsGeneratingFeedback] = useState(false);
   const [dailyTimeUsed, setDailyTimeUsed] = useState<number>(0);
-  const [dailyLimit, setDailyLimit] = useState<number>(600); // Default 10 minutes
+  const [dailyLimit, setDailyLimit] = useState<number>(1800); // Default 30 minutes; server value overrides on load
   const [callStartTime, setCallStartTime] = useState<number | null>(null);
   const [currentCallDuration, setCurrentCallDuration] = useState<number>(0);
 
@@ -385,11 +385,23 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
       )}
       <div className="w-full flex justify-center mb-6">
         <div className="bg-zinc-900/50 border border-white/10 rounded-full px-4 py-1.5 flex items-center gap-2">
-          <div className={cn("size-2 rounded-full", remainingSeconds < 60 ? "bg-red-500 animate-pulse" : "bg-emerald-500")} />
+          <div className={cn(
+            "size-2 rounded-full",
+            remainingSeconds < 60 ? "bg-red-500 animate-pulse" : remainingSeconds < 300 ? "bg-amber-400" : "bg-emerald-500"
+          )} />
           <span className="text-xs font-medium text-zinc-400 uppercase tracking-wider">Time Remaining:</span>
-          <span className={cn("text-sm font-bold tabular-nums", remainingSeconds < 60 ? "text-red-400" : "text-white")}>
+          <span className={cn(
+            "text-sm font-bold tabular-nums",
+            remainingSeconds < 60 ? "text-red-400" : remainingSeconds < 300 ? "text-amber-300" : "text-white"
+          )}>
             {formatTime(remainingSeconds)}
           </span>
+          {remainingSeconds < 300 && remainingSeconds >= 60 && (
+            <span className="text-xs text-amber-300/80">wrapping up soon</span>
+          )}
+          {remainingSeconds < 60 && remainingSeconds > 0 && (
+            <span className="text-xs text-red-400/80">session ends at 0:00 — transcript will be saved</span>
+          )}
         </div>
       </div>
 

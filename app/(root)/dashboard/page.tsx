@@ -43,7 +43,7 @@ function formatRelative(date: string) {
 const Dashboard = () => {
   const [recentSessions, setRecentSessions] = useState<VoiceSession[]>([]);
   const [loading, setLoading] = useState(true);
-  const [dailyUsage, setDailyUsage] = useState({ totalSeconds: 0, dailyLimitSeconds: 600 });
+  const [dailyUsage, setDailyUsage] = useState({ totalSeconds: 0, dailyLimitSeconds: 1800 });
 
   useEffect(() => {
     const fetchUsage = async () => {
