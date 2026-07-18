@@ -11,6 +11,7 @@ import {attachTranscriptDiagnostics} from "@/lib/voice/transcript-diagnostics";
 import {buildAssistantOverrides, isCodePromptEnabled} from "@/lib/voice/vapi-call-config";
 import {buildSystemPrompt, logPromptDiagnostics, promptHash} from "@/lib/prompts/prompt-builder";
 import {CoachActivity} from "@/lib/prompts/conversation-coach";
+import {buildFluencyPromptSummary} from "@/lib/fluency/profile-updater";
 import {TranscriptAssembler} from "@/lib/voice/transcript-assembler";
 import {cleanTurns, TRANSCRIPT_CLEANUP_VERSION} from "@/lib/voice/transcript-normalizer";
 import {ConversationTurn} from "@/lib/voice/types";
@@ -66,6 +67,24 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
   // Scenario director: paces story beats for personal scenarios (null otherwise).
   const scenarioManagerRef = useRef<ScenarioManager | null>(null);
   const directedUserTurnsRef = useRef(0);
+
+  // Personal fluency memory summary, composed into casual/coach prompts.
+  const [fluencySummary, setFluencySummary] = useState<string>("");
+
+  useEffect(() => {
+    const fetchFluencyProfile = async () => {
+      try {
+        const res = await fetch("/api/fluency-profile");
+        const data = await res.json();
+        if (data.success && data.data) {
+          setFluencySummary(buildFluencyPromptSummary(data.data));
+        }
+      } catch (err) {
+        console.error("Error fetching fluency profile:", err);
+      }
+    };
+    fetchFluencyProfile();
+  }, []);
 
   useEffect(() => {
     const fetchUsage = async () => {
@@ -358,6 +377,7 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
             scenario,
             coachActivity: coachActivity ?? undefined,
             correctionIntensity: user.preferences.correctionIntensity ?? "moderate",
+            fluencySummary,
           });
           logPromptDiagnostics({
             version: built.version,

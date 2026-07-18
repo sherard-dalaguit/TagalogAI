@@ -52,6 +52,11 @@ export interface PromptBuildOptions {
   coachActivity?: CoachActivity;
   /** Coach mode only. How often to intervene; defaults to moderate. */
   correctionIntensity?: CorrectionIntensity;
+  /**
+   * Compact personal fluency memory block (buildFluencyPromptSummary output).
+   * Composed into casual and coach modes; roleplay keeps character purity.
+   */
+  fluencySummary?: string;
 }
 
 export interface BuiltPrompt {
@@ -83,6 +88,8 @@ export function buildSystemPrompt(options: PromptBuildOptions): BuiltPrompt {
     };
   }
 
+  const fluencySummary = options.fluencySummary?.trim() || null;
+
   if (mode === "coach") {
     const activity = options.coachActivity ?? "guided-conversation";
     const intensity = options.correctionIntensity ?? "moderate";
@@ -95,6 +102,7 @@ export function buildSystemPrompt(options: PromptBuildOptions): BuiltPrompt {
       `coach-activity:${activity}`,
       `language-mode:${taglishMode ? "taglish" : "tagalog"}`,
       "vocabulary-scaffolding",
+      ...(fluencySummary ? ["fluency-memory"] : []),
     ];
 
     const systemPrompt = [
@@ -105,6 +113,7 @@ export function buildSystemPrompt(options: PromptBuildOptions): BuiltPrompt {
       coachActivitySection(activity),
       languageModeSection(taglishMode),
       VOCABULARY_SCAFFOLDING_SECTION,
+      ...(fluencySummary ? [fluencySummary] : []),
     ].join("\n\n---\n\n");
 
     return {
@@ -124,6 +133,7 @@ export function buildSystemPrompt(options: PromptBuildOptions): BuiltPrompt {
     `tone:${preferredTone}`,
     "vocabulary-scaffolding",
     "style",
+    ...(fluencySummary ? ["fluency-memory"] : []),
   ];
 
   const systemPrompt = [
@@ -134,6 +144,7 @@ export function buildSystemPrompt(options: PromptBuildOptions): BuiltPrompt {
     toneSection(preferredTone),
     VOCABULARY_SCAFFOLDING_SECTION,
     STYLE_SECTION,
+    ...(fluencySummary ? [fluencySummary] : []),
   ].join("\n\n---\n\n");
 
   return {
