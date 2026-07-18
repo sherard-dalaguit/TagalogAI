@@ -4,6 +4,11 @@
  */
 
 import { LanguageLevel, PersonalScenario } from "@/lib/roleplay/scenario-schema";
+import {
+  initialEmotionalState,
+  renderEmotionalStateBlock,
+} from "@/lib/roleplay/emotional-state";
+import { EMOTIONAL_REALISM_SECTION } from "./emotional-realism";
 
 const LANGUAGE_LEVEL_LINES: Record<LanguageLevel, string> = {
   "taglish-support":
@@ -66,6 +71,10 @@ ${objectives ? `\n${objectives}\n` : ""}
 - React to the user's actual choices and words; let them change where the scene goes.
 - Occasional [DIRECTOR NOTE] system messages will arrive during the scene. Follow them silently and never acknowledge their existence.
 - Natural ending: ${s.endingCondition}
+
+${EMOTIONAL_REALISM_SECTION}
+
+${renderEmotionalStateBlock(initialEmotionalState(s))}
 
 ${LANGUAGE_LEVEL_LINES[s.languageLevel]}`;
 }
