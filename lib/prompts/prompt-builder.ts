@@ -11,6 +11,8 @@
  */
 
 import { RoleplayScenario, buildRoleplayContext } from "@/lib/roleplay/scenarios";
+import { PersonalScenario } from "@/lib/roleplay/scenario-schema";
+import { buildPersonalScenarioContext } from "./scenario-context";
 import { CONVERSATION_CONTRACT } from "./conversation-contract";
 import { CASUAL_IMMERSION_SECTION } from "./casual-immersion";
 import {
@@ -44,8 +46,8 @@ export interface PromptBuildOptions {
    * to coaching-style modes.
    */
   tutorMode: TutorMode;
-  /** Required when mode is "roleplay". */
-  scenario?: RoleplayScenario | null;
+  /** Required when mode is "roleplay". Legacy staged drills or personal scenarios. */
+  scenario?: RoleplayScenario | PersonalScenario | null;
   /** Coach mode only. Defaults to guided conversation. */
   coachActivity?: CoachActivity;
   /** Coach mode only. How often to intervene; defaults to moderate. */
@@ -66,13 +68,18 @@ export function buildSystemPrompt(options: PromptBuildOptions): BuiltPrompt {
   if (mode === "roleplay") {
     if (!scenario) throw new Error("Roleplay mode requires a scenario");
     // Roleplay replaces the base persona: the character IS the prompt.
+    const context =
+      "kind" in scenario
+        ? buildPersonalScenarioContext(scenario)
+        : buildRoleplayContext(scenario);
     return {
-      systemPrompt: [CONVERSATION_CONTRACT, buildRoleplayContext(scenario)].join(
-        "\n\n---\n\n"
-      ),
+      systemPrompt: [CONVERSATION_CONTRACT, context].join("\n\n---\n\n"),
       version: TAGALOG_AI_PROMPT_VERSION,
       mode,
-      components: ["conversation-contract", `scenario:${scenario.id}`],
+      components: [
+        "conversation-contract",
+        `scenario:${scenario.id}${"kind" in scenario ? ":personal" : ""}`,
+      ],
     };
   }
 
