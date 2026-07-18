@@ -5,6 +5,8 @@ import Image from "next/image";
 import {cn} from "@/lib/utils";
 import {IUserDoc} from "@/database/user.model";
 import {RoleplayScenario, buildRoleplayContext} from "@/lib/roleplay/scenarios";
+import {PersonalScenario} from "@/lib/roleplay/scenario-schema";
+import {ScenarioManager} from "@/lib/roleplay/scenario-manager";
 import {attachTranscriptDiagnostics} from "@/lib/voice/transcript-diagnostics";
 import {buildAssistantOverrides, isCodePromptEnabled} from "@/lib/voice/vapi-call-config";
 import {buildSystemPrompt, logPromptDiagnostics, promptHash} from "@/lib/prompts/prompt-builder";
@@ -30,7 +32,7 @@ export interface SavedMessage {
 interface AgentProps {
   user: IUserDoc;
   practiceMode?: "casual" | "coach" | "roleplay" | null;
-  scenario?: RoleplayScenario | null;
+  scenario?: RoleplayScenario | PersonalScenario | null;
   coachActivity?: CoachActivity | null;
 }
 
@@ -60,6 +62,10 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
   const assemblerRef = useRef<TranscriptAssembler | null>(null);
   if (assemblerRef.current === null) assemblerRef.current = new TranscriptAssembler();
   const [activePartial, setActivePartial] = useState<string | null>(null);
+
+  // Scenario director: paces story beats for personal scenarios (null otherwise).
+  const scenarioManagerRef = useRef<ScenarioManager | null>(null);
+  const directedUserTurnsRef = useRef(0);
 
   useEffect(() => {
     const fetchUsage = async () => {
@@ -162,6 +168,26 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
         receivedAt: Date.now(),
       });
       syncFromAssembler();
+
+      // Scenario director: on each new finalized user turn, maybe inject a
+      // hidden story-beat note the character will act on (SRS 10.2).
+      const manager = scenarioManagerRef.current;
+      if (manager && message.transcriptType === 'final' && role === 'user') {
+        const userTurns = assemblerRef.current!
+          .getTurns()
+          .filter((t) => t.speaker === 'user').length;
+        if (userTurns > directedUserTurnsRef.current) {
+          directedUserTurnsRef.current = userTurns;
+          const directive = manager.recordUserTurn();
+          if (directive) {
+            vapi.send({
+              type: 'add-message',
+              message: { role: 'system', content: directive.directorNote },
+              triggerResponseEnabled: false,
+            });
+          }
+        }
+      }
     };
 
     const onSpeechStart = () => setIsSpeaking(true);
@@ -243,8 +269,12 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
         tagalogFeedbackStyle: user.preferences.tagalogFeedbackStyle ?? "natural",
         scenarioId: scenario?.id ?? undefined,
         scenarioTitle: scenario?.title ?? undefined,
-        aiRole: scenario?.aiRole ?? undefined,
-        scenarioStages: scenario?.stages ?? undefined,
+        aiRole: scenario
+          ? "kind" in scenario
+            ? scenario.aiCharacter.relationshipToUser
+            : scenario.aiRole
+          : undefined,
+        scenarioStages: scenario && "stages" in scenario ? scenario.stages : undefined,
       }),
     });
     const feedbackData = await feedbackRes.json();
@@ -280,6 +310,11 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
     assemblerRef.current!.reset();
     setMessages([]);
     setActivePartial(null);
+
+    // Fresh director per call — retrying a scenario restarts its beats.
+    scenarioManagerRef.current =
+      scenario && "kind" in scenario ? new ScenarioManager(scenario) : null;
+    directedUserTurnsRef.current = 0;
 
     try {
       const sessionRes = await fetch("/api/sessions", {
@@ -330,7 +365,8 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
               taglishMode: user.preferences.taglishMode ? "enabled" : "disabled",
               preferredTone: user.preferences.preferredTone ?? "casual",
               tutorMode: user.preferences.tutorMode ?? "none",
-              roleplayContext: scenario
+              // Legacy dashboard path only supports the staged scenarios.
+              roleplayContext: scenario && !("kind" in scenario)
                 ? buildRoleplayContext(scenario)
                 : "BASE PERSONA MODE ACTIVE. Apply the instructions below and continue with a general Tagalog conversation practice.",
             },
@@ -408,7 +444,7 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
       {scenario && !isCallInactiveOrFinished && (
         <div className="w-full flex justify-center mb-4">
           <span className="text-xs text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-3 py-1 rounded-full">
-            {scenario.title} — You: {scenario.userRole} · AI: {scenario.aiRole}
+            {scenario.title} — You: {scenario.userRole} · AI: {"kind" in scenario ? scenario.aiCharacter.name : scenario.aiRole}
           </span>
         </div>
       )}

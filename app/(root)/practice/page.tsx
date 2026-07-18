@@ -4,7 +4,15 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Agent from "@/components/voice-agent/Agent";
 import { SCENARIOS, RoleplayScenario } from "@/lib/roleplay/scenarios";
+import { PERSONAL_SCENARIOS } from "@/lib/roleplay/personal-scenarios";
+import { PersonalScenario } from "@/lib/roleplay/scenario-schema";
 import { CoachActivity } from "@/lib/prompts/conversation-coach";
+
+const DIFFICULTY_STYLES: Record<string, string> = {
+  beginner: "text-green-400 bg-green-500/10 border-green-500/20",
+  intermediate: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+  advanced: "text-red-400 bg-red-500/10 border-red-500/20",
+};
 
 const COACH_ACTIVITIES: { id: CoachActivity; title: string; description: string }[] = [
   { id: "guided-conversation", title: "Guided Conversation", description: "Natural conversation with targeted corrections along the way." },
@@ -18,7 +26,7 @@ export default function PracticePage() {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [practiceMode, setPracticeMode] = useState<"casual" | "coach" | "roleplay" | null>(null);
-  const [selectedScenario, setSelectedScenario] = useState<RoleplayScenario | null>(null);
+  const [selectedScenario, setSelectedScenario] = useState<RoleplayScenario | PersonalScenario | null>(null);
   const [selectedActivity, setSelectedActivity] = useState<CoachActivity | null>(null);
 
   useEffect(() => {
@@ -168,6 +176,29 @@ export default function PracticePage() {
               <p className="text-zinc-300 text-sm md:text-base drop-shadow">Pick a scenario to practice.</p>
             </div>
 
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[#A39DFF] drop-shadow">Social Scenarios</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {PERSONAL_SCENARIOS.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => setSelectedScenario(s)}
+                  className="text-left bg-zinc-950/80 backdrop-blur-md border border-[#A39DFF]/30 rounded-2xl p-5 md:p-6 hover:border-[#A39DFF]/70 hover:bg-zinc-950/90 cursor-pointer transition-all flex flex-col gap-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm md:text-base font-bold text-white leading-snug">{s.title}</h3>
+                    <span className={`shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${DIFFICULTY_STYLES[s.difficulty]}`}>
+                      {s.difficulty}
+                    </span>
+                  </div>
+                  <p className="text-xs md:text-sm text-zinc-300 leading-snug">{s.tagline}</p>
+                  <p className="text-[11px] md:text-xs text-zinc-400 mt-auto capitalize">
+                    {s.category} · {s.aiCharacter.name}
+                  </p>
+                </button>
+              ))}
+            </div>
+
+            <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-400 drop-shadow mt-2">Everyday Basics</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {SCENARIOS.map((s) => (
                 <button
@@ -177,13 +208,7 @@ export default function PracticePage() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="text-sm md:text-base font-bold text-white leading-snug">{s.title}</h3>
-                    <span
-                      className={`shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
-                        s.difficulty === "beginner"
-                          ? "text-green-400 bg-green-500/10 border-green-500/20"
-                          : "text-amber-400 bg-amber-500/10 border-amber-500/20"
-                      }`}
-                    >
+                    <span className={`shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${DIFFICULTY_STYLES[s.difficulty]}`}>
                       {s.difficulty}
                     </span>
                   </div>
