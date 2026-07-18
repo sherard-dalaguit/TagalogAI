@@ -3,6 +3,7 @@ import {ITranscriptMessage} from "@/database/voice-session.model";
 import { IFeedbackSummary } from "@/database/feedback-summary.model";
 import { z } from "zod";
 import { zodTextFormat } from "openai/helpers/zod";
+import { buildDatingPromptBlock, DatingDebriefSchema, DatingReviewContext } from "./dating-review";
 
 const AnalysisOutputSchema = z.object({
   overview: z.object({
@@ -154,7 +155,8 @@ export async function runAIReview(
   taglishMode: boolean = false,
   preferredTone: "casual" | "polite" | "playful" | "coach" = "casual",
   scenarioContext?: { id: string; title: string; aiRole: string; stages?: { label: string; goal: string }[] } | null,
-  tagalogFeedbackStyle: "natural" | "balanced" | "formal" = "natural"
+  tagalogFeedbackStyle: "natural" | "balanced" | "formal" = "natural",
+  datingContext?: DatingReviewContext | null
 ): Promise<Partial<IFeedbackSummary>> {
   const userLines = transcript
     .filter((m) => m.speaker === "user")
@@ -258,7 +260,14 @@ export async function runAIReview(
     ${tagalogFeedbackStyleInstructions[tagalogFeedbackStyle] ?? tagalogFeedbackStyleInstructions.natural}
 
     ${buildScenarioPromptBlock(scenarioContext)}
+
+    ${datingContext ? buildDatingPromptBlock(datingContext) : ""}
   `;
+
+  // Dating sessions get an extended schema with the character-specific debrief.
+  const outputSchema = datingContext
+    ? AnalysisOutputSchema.extend({ datingDebrief: DatingDebriefSchema })
+    : AnalysisOutputSchema;
 
   const fullConversation = scenarioContext
     ? transcript.map((m) => `${m.speaker === "user" ? "User" : "AI"}: ${m.text}`).join("\n")
@@ -276,7 +285,7 @@ export async function runAIReview(
       model: "gpt-5",
       instructions: systemPrompt,
       input: [userMessage],
-      text: { format: zodTextFormat(AnalysisOutputSchema, "analysis_output") }
+      text: { format: zodTextFormat(outputSchema, "analysis_output") }
     });
 
     const raw = response.output_text;
@@ -292,7 +301,7 @@ export async function runAIReview(
     return {
       userId: userId as any,
       sessionId: sessionId as any,
-      ...AnalysisOutputSchema.parse(json)
+      ...outputSchema.parse(json)
     };
   } catch (error) {
     console.error("Error in runAIReview:", error);

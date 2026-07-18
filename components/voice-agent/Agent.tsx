@@ -275,6 +275,16 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
             : scenario.aiRole
           : undefined,
         scenarioStages: scenario && "stages" in scenario ? scenario.stages : undefined,
+        datingContext:
+          scenario && "kind" in scenario && scenario.category === "dating"
+            ? {
+                characterName: scenario.aiCharacter.name,
+                personality: scenario.aiCharacter.personality,
+                boundaries: scenario.aiCharacter.boundaries ?? [],
+                dislikes: scenario.aiCharacter.dislikes ?? [],
+                initialInterest: scenario.aiCharacter.initialInterest ?? "neutral",
+              }
+            : undefined,
       }),
     });
     const feedbackData = await feedbackRes.json();

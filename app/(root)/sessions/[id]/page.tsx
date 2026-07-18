@@ -344,6 +344,59 @@ export default function SessionSummaryPage() {
                 </div>
               </section>
 
+              {/* Dating Debrief (dating scenarios only) */}
+              {feedback.datingDebrief && (
+                <section className="bg-rose-600/10 border border-rose-500/20 rounded-2xl p-6">
+                  <h2 className="text-xl font-semibold mb-2 flex items-center gap-2 text-rose-300">
+                    <span>💐</span> Date Debrief
+                  </h2>
+                  <p className="text-sm text-zinc-400 mb-6 leading-relaxed">{feedback.datingDebrief.overallVibe}</p>
+
+                  <div className="space-y-4">
+                    {feedback.datingDebrief.characterMoments.length > 0 && (
+                      <div className="space-y-3">
+                        <p className="text-[10px] font-bold text-rose-400/80 uppercase tracking-widest">How she reacted</p>
+                        {feedback.datingDebrief.characterMoments.map((m, i) => (
+                          <div key={i} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-1.5">
+                            <p className="text-sm text-zinc-300 leading-snug">{m.moment}</p>
+                            <p className="text-sm text-rose-200/90 leading-snug">→ {m.characterReaction}</p>
+                            <p className="text-xs text-zinc-500 leading-relaxed">{m.whatItSignaled}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {[
+                        { label: "Conversation flow", text: feedback.datingDebrief.interviewStyleNotes },
+                        { label: "Listening", text: feedback.datingDebrief.listeningNotes },
+                        { label: "Boundaries", text: feedback.datingDebrief.boundaryNotes },
+                        { label: "Awkward moments", text: feedback.datingDebrief.awkwardMomentRecovery },
+                      ].map((item) => (
+                        <div key={item.label} className="bg-zinc-950/50 rounded-xl p-3">
+                          <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1">{item.label}</p>
+                          <p className="text-sm text-zinc-300 leading-relaxed">{item.text}</p>
+                        </div>
+                      ))}
+                    </div>
+
+                    {feedback.datingDebrief.suggestions.length > 0 && (
+                      <div className="bg-zinc-950/50 rounded-xl p-3">
+                        <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">For next time (with this character)</p>
+                        <ul className="space-y-1.5">
+                          {feedback.datingDebrief.suggestions.map((s, i) => (
+                            <li key={i} className="text-sm text-zinc-300 leading-relaxed flex gap-2">
+                              <span className="shrink-0 text-rose-400/70">•</span>
+                              <span>{s}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+
               {/* Next Practice Section */}
               <section className="bg-indigo-600/10 border border-indigo-500/20 rounded-2xl p-6">
                 <h2 className="text-xl font-semibold mb-6 flex items-center gap-2 text-indigo-300">
