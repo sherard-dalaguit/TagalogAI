@@ -233,6 +233,48 @@ export default function SessionSummaryPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Column: Feedback */}
         <div className="lg:col-span-2 space-y-8">
+          {/* Speaking metrics strip (SRS 20/22.6: minimal, high-signal only) */}
+          {session.metrics && (
+            <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div>
+                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1">Your talk share</p>
+                  <p className={`text-2xl font-bold tabular-nums ${
+                    (session.metrics.userTalkRatio ?? 0) >= 0.65 ? "text-emerald-400" : "text-amber-400"
+                  }`}>
+                    {session.metrics.userTalkRatio !== undefined
+                      ? `${Math.round(session.metrics.userTalkRatio * 100)}%`
+                      : "—"}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">target 65%+</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1">Tagalog (est.)</p>
+                  <p className="text-2xl font-bold tabular-nums text-zinc-200">
+                    {session.metrics.estimatedTagalogRatio !== undefined
+                      ? `${Math.round(session.metrics.estimatedTagalogRatio * 100)}%`
+                      : "—"}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">of your words</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1">Longest turn</p>
+                  <p className="text-2xl font-bold tabular-nums text-zinc-200">{session.metrics.longestUserTurnWords}</p>
+                  <p className="text-[11px] text-zinc-500">words in one go</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1">AI verbosity</p>
+                  <p className={`text-2xl font-bold tabular-nums ${
+                    session.metrics.assistantTurnsOverWordLimit === 0 ? "text-emerald-400" : "text-amber-400"
+                  }`}>
+                    {session.metrics.assistantTurnsOverWordLimit}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">turns over 35 words</p>
+                </div>
+              </div>
+            </section>
+          )}
+
           {feedback ? (
             <>
               {/* Overview Section */}

@@ -14,6 +14,7 @@ import {CoachActivity} from "@/lib/prompts/conversation-coach";
 import {buildFluencyPromptSummary} from "@/lib/fluency/profile-updater";
 import {TranscriptAssembler} from "@/lib/voice/transcript-assembler";
 import {cleanTurns, TRANSCRIPT_CLEANUP_VERSION} from "@/lib/voice/transcript-normalizer";
+import {computeSessionMetrics} from "@/lib/voice/session-metrics";
 import {ConversationTurn} from "@/lib/voice/types";
 import TranscriptEditModal from "./TranscriptEditModal";
 
@@ -262,6 +263,7 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
           interrupted: t.interrupted,
         })),
         cleanupVersion: TRANSCRIPT_CLEANUP_VERSION,
+        metrics: computeSessionMetrics(cleanTurns(rawTurnsSnapshot)),
         endedAt: new Date(),
         durationSeconds: effectiveDuration,
       }),

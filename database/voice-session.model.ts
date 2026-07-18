@@ -1,4 +1,5 @@
 import { model, models, Schema, Types, Document } from "mongoose";
+import { SessionMetrics } from "@/lib/voice/session-metrics";
 
 export interface ITranscriptMessage {
   order?: number;
@@ -21,6 +22,8 @@ export interface IVoiceSession {
   rawTranscript?: ITranscriptMessage[];
   /** Version of the deterministic cleanup applied to produce `transcript`. */
   cleanupVersion?: string;
+  /** Speaking metrics computed from finalized turns (SRS 20). */
+  metrics?: SessionMetrics;
 
   correctionIntensity: "minimal" | "moderate" | "aggressive";
   taglishMode: boolean;
@@ -62,6 +65,25 @@ const VoiceSessionSchema = new Schema<IVoiceSession>(
     transcript: { type: [TranscriptMessageSchema], required: true },
     rawTranscript: { type: [TranscriptMessageSchema] },
     cleanupVersion: { type: String },
+    metrics: {
+      type: {
+        userTurnCount: { type: Number },
+        assistantTurnCount: { type: Number },
+        userWordCount: { type: Number },
+        assistantWordCount: { type: Number },
+        userTalkRatio: { type: Number },
+        averageUserTurnWords: { type: Number },
+        averageAssistantTurnWords: { type: Number },
+        longestUserTurnWords: { type: Number },
+        assistantTurnsOverWordLimit: { type: Number },
+        userQuestionCount: { type: Number },
+        estimatedTagalogRatio: { type: Number },
+        interruptionCount: { type: Number },
+        longPauseCount: { type: Number },
+      },
+      required: false,
+      default: undefined,
+    },
 
     correctionIntensity: { type: String, enum: ["minimal", "moderate", "aggressive"], default: "moderate", required: true },
     taglishMode: { type: Boolean, default: false, required: true },
