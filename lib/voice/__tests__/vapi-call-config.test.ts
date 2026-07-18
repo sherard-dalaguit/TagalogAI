@@ -12,6 +12,9 @@ const built = buildSystemPrompt({
 afterEach(() => {
   delete process.env.NEXT_PUBLIC_USE_CODE_PROMPT;
   delete process.env.NEXT_PUBLIC_VAPI_MODEL;
+  delete process.env.NEXT_PUBLIC_VAPI_WAIT_SECONDS;
+  delete process.env.NEXT_PUBLIC_VAPI_BARGE_WORDS;
+  delete process.env.NEXT_PUBLIC_VAPI_BACKOFF_SECONDS;
 });
 
 describe("buildAssistantOverrides", () => {
@@ -31,6 +34,35 @@ describe("buildAssistantOverrides", () => {
 
     process.env.NEXT_PUBLIC_VAPI_MODEL = "gpt-4o-mini";
     expect(buildAssistantOverrides(built).model?.model).toBe("gpt-4o-mini");
+  });
+});
+
+describe("voice pacing overrides (SRS 21)", () => {
+  it("sends fast barge-in and thinking-pause defaults", () => {
+    const overrides = buildAssistantOverrides(built);
+
+    expect(overrides.startSpeakingPlan).toEqual({ waitSeconds: 0.8 });
+    expect(overrides.stopSpeakingPlan).toEqual({ numWords: 1, backoffSeconds: 1 });
+  });
+
+  it("honors env tuning", () => {
+    process.env.NEXT_PUBLIC_VAPI_WAIT_SECONDS = "1.5";
+    process.env.NEXT_PUBLIC_VAPI_BARGE_WORDS = "2";
+    process.env.NEXT_PUBLIC_VAPI_BACKOFF_SECONDS = "0.5";
+
+    const overrides = buildAssistantOverrides(built);
+    expect(overrides.startSpeakingPlan?.waitSeconds).toBe(1.5);
+    expect(overrides.stopSpeakingPlan?.numWords).toBe(2);
+    expect(overrides.stopSpeakingPlan?.backoffSeconds).toBe(0.5);
+  });
+
+  it("clamps out-of-range values and ignores invalid ones", () => {
+    process.env.NEXT_PUBLIC_VAPI_WAIT_SECONDS = "99";
+    process.env.NEXT_PUBLIC_VAPI_BARGE_WORDS = "abc";
+
+    const overrides = buildAssistantOverrides(built);
+    expect(overrides.startSpeakingPlan?.waitSeconds).toBe(5);
+    expect(overrides.stopSpeakingPlan?.numWords).toBe(1);
   });
 });
 
