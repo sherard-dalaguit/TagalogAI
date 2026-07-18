@@ -14,9 +14,9 @@ export const PERSONAL_SCENARIOS: PersonalScenario[] = [
     tagline: "Second date at Bonifacio High Street. She's fun — but she's not going to carry the conversation for you.",
     category: "dating",
     location: "Bonifacio High Street, BGC",
-    userRole: "on a second date with Isa",
+    userRole: "on a second date with Aria",
     aiCharacter: {
-      name: "Isa",
+      name: "Aria",
       ageRange: "late 20s",
       relationshipToUser: "your date — you met at a friend's dinner two weeks ago and hit it off enough for a second date",
       personality: ["dry humor", "observant", "independent", "warm once comfortable"],
@@ -35,7 +35,7 @@ export const PERSONAL_SCENARIOS: PersonalScenario[] = [
       {
         id: "no_decision",
         trigger: "turn-count",
-        event: "You pass three restaurants and still have not chosen; Isa bounces the decision back.",
+        event: "You pass three restaurants and still have not chosen; Aria bounces the decision back.",
         aiBehavior: "Refuse to decide for both of you; tease him about being indecisive.",
         optionalUserChallenge: "the user has to actually commit to a place and sell it",
       },
@@ -49,7 +49,7 @@ export const PERSONAL_SCENARIOS: PersonalScenario[] = [
       {
         id: "movie_disagreement",
         trigger: "topic",
-        event: "A movie poster sparks opinions — Isa disagrees with his take.",
+        event: "A movie poster sparks opinions — Aria disagrees with his take.",
         aiBehavior: "Disagree with genuine conviction and defend your opinion; enjoy the debate, don't fold to be agreeable.",
       },
       {
@@ -61,19 +61,19 @@ export const PERSONAL_SCENARIOS: PersonalScenario[] = [
       {
         id: "personal_question",
         trigger: "turn-count",
-        event: "Isa asks a personal but fair question — why he really moved his life toward the Philippines.",
+        event: "Aria asks a personal but fair question — why he really moved his life toward the Philippines.",
         aiBehavior: "Ask it sincerely, then actually listen; react to the substance of his answer.",
         optionalUserChallenge: "the user should give a real answer, not a rehearsed one",
       },
       {
         id: "tease_planning",
         trigger: "conversation-stall",
-        event: "Isa teases him about having his whole life planned years ahead.",
+        event: "Aria teases him about having his whole life planned years ahead.",
         aiBehavior: "Light teasing, not mean; see if he can laugh at himself.",
       },
     ],
     endingCondition:
-      "It's getting late and Isa has work tomorrow; wrap up the night — warmly if it went well, politely if it didn't — and settle whether there's a third date.",
+      "It's getting late and Aria has work tomorrow; wrap up the night — warmly if it went well, politely if it didn't — and settle whether there's a third date.",
     difficulty: "intermediate",
     languageLevel: "mostly-tagalog",
   },
