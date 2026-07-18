@@ -24,6 +24,8 @@ const AnalysisOutputSchema = z.object({
     explanation: z.string(),
     category: z.enum(["naturalness", "grammar", "tone", "clarity"]),
   })),
+  usefulPhrases: z.array(z.string()),
+  nextSessionFocus: z.string(),
   nextPractice: z.array(z.object({
     goal: z.string(),
     drill: z.string(),
@@ -107,9 +109,9 @@ const tagalogFeedbackStyleInstructions: Record<string, string> = {
 const correctionIntensityInstructions: Record<string, string> = {
   minimal: `
     # Correction Intensity: Minimal
-    The student prefers light feedback. Be encouraging and focus only on the 1–2 most impactful patterns.
-    - Keep topRecurringMistakes to a maximum of 2 items.
-    - Keep improvedPhrases to 3–4 items, choosing only the most important rewrites.
+    The student prefers light feedback. Be encouraging and focus only on the single most impactful pattern.
+    - Keep topRecurringMistakes to 0–1 items.
+    - Keep improvedPhrases to 1–2 items, choosing only the most important rewrites.
     - Frame every note positively. Lead with what they did well.
     - Skip minor one-off nitpicks entirely.
   `,
@@ -120,8 +122,8 @@ const correctionIntensityInstructions: Record<string, string> = {
   aggressive: `
     # Correction Intensity: Aggressive
     The student wants thorough, direct feedback. Do not soften corrections.
-    - Return the maximum allowed items for topRecurringMistakes (5) and improvedPhrases (8).
-    - Call out every notable pattern, including minor issues like particle placement and naturalness.
+    - Use the full allowance: 2 topRecurringMistakes and 3 improvedPhrases, with sharper, deeper explanations.
+    - Choose the hardest-hitting patterns, including particle placement and naturalness — but stay within the caps; depth over volume.
     - Be direct and specific. The student wants to be pushed.
     - Still base everything on the transcript — do not invent errors.
   `,
@@ -172,6 +174,11 @@ export async function runAIReview(
     - Base every claim on the provided user utterances. Do NOT invent missing context.
     - If the transcript is too short/too English-heavy to judge something, say so in fluencyNotes and reduce confidence.
     - Prefer patterns over one-off nitpicks. "Top recurring mistakes" must be repeated or clearly high-impact.
+
+    # Review Philosophy (most important)
+    The review must be CONCISE and high-value — a few things the student will actually remember, not a list of every imperfection.
+    Prioritize errors that: recurred, changed meaning, blocked conversational flow, sounded clearly unnatural, caused confusion, or repeatedly triggered English fallback.
+    Skip minor pronunciation quirks and one-off stylistic differences entirely.
     
     # Output Language Rules (important)
     - Write ALL items in: overview.fluencyNotes, highlights, and nextPractice.* in **Tagalog/Taglish** (immersion-friendly).
@@ -196,19 +203,17 @@ export async function runAIReview(
       - 0.2–0.4 if very short transcript or mostly English
       - 0.5–0.7 if enough Tagalog to judge but inconsistent
       - 0.8–1.0 if lots of Tagalog and stable patterns
-    - fluencyNotes: 3–6 bullets, Tagalog/Taglish, concrete observations (not generic).
+    - fluencyNotes: 2–4 bullets, Tagalog/Taglish, concrete observations (not generic).
       Examples of good notes:
       - "Madali mong nasasabi yung basic sentences, pero madalas nag-i-English filler kapag naghahanap ng word."
       - "Okay ang intent, pero minsan baliktad ang word order kaya tunog translated."
     
     ## 2) highlights
-    - 3–6 items, Tagalog/Taglish.
-    - Must reference real strengths seen in the user's lines (e.g., good greetings, polite forms, correct marker usage sometimes).
-    - No empty praise. Each highlight should be specific.
-    
+    - 1–2 items ONLY, Tagalog/Taglish — the one or two most specific real strengths from this session.
+    - No empty praise. Each highlight must cite something the user actually did.
+
     ## 3) topRecurringMistakes
-    Return 3–5 items max.
-    Each item must be a true recurring pattern OR a high-impact error that harms clarity.
+    Return 0–2 items max — only patterns that GENUINELY recurred or badly hurt clarity. Zero is a valid answer.
     category must be ONE of: particles | grammar | vocab | wording | pronouns
     
     For each mistake object:
@@ -225,9 +230,8 @@ export async function runAIReview(
     - wording: overly literal translation, awkward phrasing, verbosity
     - pronouns: wrong case (ako/ko), inclusive tayo vs kami, etc.
     
-    ## 4) improvedPhrases
-    Return 5–8 items.
-    These are phrase-level rewrites to make the user sound more natural.
+    ## 4) improvedPhrases — the heart of the review
+    Return AT MOST 3 items (fewer if the transcript is very short). These are the three highest-value improvements of the whole session.
     Each item must include:
     - original: a DIRECT quote from the user's lines (as close as possible)
     - improved: your improved natural version (Tagalog/Taglish depending on what fits)
@@ -238,14 +242,18 @@ export async function runAIReview(
     - If the "original" line is already good, you may still polish it (tone/conciseness), but keep it meaningful.
     - Avoid rewriting everything into deep native slang—keep it appropriate for learner level.
     
-    ## 5) nextPractice
-    Return 3–5 items.
-    Each item must be:
-    - goal: one sentence, Tagalog/Taglish, outcome-oriented (e.g., "Mas maging natural ang paggamit ng 'lang' at 'na' sa sentences.")
+    ## 5) usefulPhrases
+    Return 3–5 short, reusable phrases connected to this conversation — either natural phrasings the user almost said, or phrases the other speaker used that are worth stealing. Plain strings, Tagalog/Taglish, conversational.
+
+    ## 6) nextSessionFocus
+    ONE concrete, session-sized target for next time, one sentence, Tagalog/Taglish.
+    Example: "Next session: magkwento ka ng past story gamit ang 'noong una,' 'tapos,' 'kaya,' at 'sa huli.'"
+
+    ## 7) nextPractice
+    Return EXACTLY 1 item that operationalizes nextSessionFocus:
+    - goal: one sentence, Tagalog/Taglish, outcome-oriented
     - drill: an actionable drill they can do in 5–10 minutes
-    - examples: 3–5 example sentences/prompts they can practice (short, realistic, conversational)
-    
-    Make nextPractice directly correspond to topRecurringMistakes + improvedPhrases.
+    - examples: 3–5 short, realistic example sentences/prompts
     
     # Formatting Rules
     - Return ONLY valid JSON that matches the schema exactly.

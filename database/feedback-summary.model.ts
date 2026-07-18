@@ -32,6 +32,11 @@ export interface IFeedbackSummary {
     examples: string[];
   }[];
 
+  /** 3-5 reusable phrases from the conversation (SRS 17.2). Absent on legacy docs. */
+  usefulPhrases?: string[];
+  /** One concrete next-session target (SRS 17.2). Absent on legacy docs. */
+  nextSessionFocus?: string;
+
   /** Present only for dating-scenario sessions (SRS 17.4). */
   datingDebrief?: {
     overallVibe: string;
@@ -103,6 +108,9 @@ const FeedbackSummarySchema = new Schema<IFeedbackSummary>(
       ],
       required: true,
     },
+
+    usefulPhrases: { type: [String], default: undefined },
+    nextSessionFocus: { type: String },
 
     // dating-scenario sessions only
     datingDebrief: {

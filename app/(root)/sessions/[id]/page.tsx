@@ -397,6 +397,36 @@ export default function SessionSummaryPage() {
                 </section>
               )}
 
+              {/* Useful Phrases */}
+              {feedback.usefulPhrases && feedback.usefulPhrases.length > 0 && (
+                <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6">
+                  <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                    <span className="text-emerald-400">🗣️</span> Phrases Worth Stealing
+                  </h2>
+                  <div className="flex flex-wrap gap-2">
+                    {feedback.usefulPhrases.map((phrase, i) => (
+                      <span
+                        key={i}
+                        className="text-sm text-emerald-100 bg-emerald-600/10 border border-emerald-500/20 px-3 py-1.5 rounded-full leading-snug"
+                      >
+                        {phrase}
+                      </span>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Next Session Focus */}
+              {feedback.nextSessionFocus && (
+                <section className="bg-amber-600/10 border border-amber-500/20 rounded-2xl p-5 flex items-start gap-3">
+                  <span className="text-xl">🎯</span>
+                  <div>
+                    <p className="text-[10px] font-bold text-amber-400/80 uppercase tracking-widest mb-1">Next Session Focus</p>
+                    <p className="text-sm text-amber-100 leading-relaxed font-medium">{feedback.nextSessionFocus}</p>
+                  </div>
+                </section>
+              )}
+
               {/* Next Practice Section */}
               <section className="bg-indigo-600/10 border border-indigo-500/20 rounded-2xl p-6">
                 <h2 className="text-xl font-semibold mb-6 flex items-center gap-2 text-indigo-300">
