@@ -26,16 +26,35 @@ export interface ScenarioSessionState {
 }
 
 export interface ScenarioManagerConfig {
-  /** Beats fire every 2–4 user turns; the sequence cycles deterministically. */
+  /** User turns between beats; the sequence cycles. */
   beatCadence: number[];
   /** Hard safety stop: conclude no matter what after this many user turns. */
   maxUserTurns: number;
+  /**
+   * How many beats are drawn (shuffled) from the scenario's pool for one
+   * session. Sampling instead of consuming the whole list front-to-back is
+   * what keeps replays of the same scenario from feeling scripted.
+   */
+  beatsPerSession: number;
+  /** Injectable for deterministic tests. */
+  random: () => number;
 }
 
 export const DEFAULT_SCENARIO_MANAGER_CONFIG: ScenarioManagerConfig = {
-  beatCadence: [3, 2, 4],
+  beatCadence: [4, 3, 5],
   maxUserTurns: 40,
+  beatsPerSession: 4,
+  random: Math.random,
 };
+
+function shuffle<T>(items: T[], random: () => number): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 function beatNote(beat: ScenarioBeat): string {
   const challenge = beat.optionalUserChallenge
@@ -60,6 +79,7 @@ function concludeNote(scenario: PersonalScenario): string {
 export class ScenarioManager {
   private scenario: PersonalScenario;
   private config: ScenarioManagerConfig;
+  private sessionBeats: ScenarioBeat[];
   private userTurnCount = 0;
   private turnsSinceLastDirective = 0;
   private usedBeatIds: string[] = [];
@@ -72,6 +92,14 @@ export class ScenarioManager {
   ) {
     this.scenario = scenario;
     this.config = config;
+    this.sessionBeats = this.drawSessionBeats();
+  }
+
+  private drawSessionBeats(): ScenarioBeat[] {
+    return shuffle(this.scenario.storyBeats, this.config.random).slice(
+      0,
+      this.config.beatsPerSession
+    );
   }
 
   /**
@@ -92,7 +120,7 @@ export class ScenarioManager {
       this.config.beatCadence[this.cadenceIndex % this.config.beatCadence.length];
     if (this.turnsSinceLastDirective < cadence) return null;
 
-    const nextBeat = this.scenario.storyBeats.find(
+    const nextBeat = this.sessionBeats.find(
       (b) => !this.usedBeatIds.includes(b.id)
     );
     if (!nextBeat) {
@@ -130,5 +158,7 @@ export class ScenarioManager {
     this.usedBeatIds = [];
     this.cadenceIndex = 0;
     this.concluded = false;
+    // Redraw so a retry gets a different mix of beats.
+    this.sessionBeats = this.drawSessionBeats();
   }
 }

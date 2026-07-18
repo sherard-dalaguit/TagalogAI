@@ -58,6 +58,12 @@ export interface AiCharacter {
   /** Lines the character will assert if crossed — never rewarded when ignored. */
   boundaries?: string[];
   initialInterest?: "low" | "neutral" | "moderate" | "high";
+  /**
+   * Concrete things currently going on in the character's life, brought up
+   * unprompted when the conversation gives room — real people have their own
+   * material; they don't just react.
+   */
+  talkingPoints?: string[];
 }
 
 export interface PersonalScenario {
@@ -70,6 +76,8 @@ export interface PersonalScenario {
   userRole: string;
   aiCharacter: AiCharacter;
   openingSituation: string;
+  /** Alternate openings; one is chosen at random per call for variety. */
+  openingVariants?: string[];
   initialMood: string;
   userObjective?: string;
   aiObjective?: string;

@@ -40,10 +40,24 @@ function characterSheet(s: PersonalScenario): string {
       `Your starting interest in the user is ${c.initialInterest}. Warm up only if the interaction genuinely goes well; cool off if it does not.`
     );
   }
+  if (c.talkingPoints?.length) {
+    lines.push(
+      `Going on in your life right now — bring these up unprompted when the conversation gives room, like a real person would:\n` +
+        c.talkingPoints.map((t) => `- ${t}`).join("\n")
+    );
+  }
   return lines.join("\n");
 }
 
-export function buildPersonalScenarioContext(s: PersonalScenario): string {
+function pickOpening(s: PersonalScenario, random: () => number): string {
+  const options = [s.openingSituation, ...(s.openingVariants ?? [])];
+  return options[Math.floor(random() * options.length)];
+}
+
+export function buildPersonalScenarioContext(
+  s: PersonalScenario,
+  random: () => number = Math.random
+): string {
   const objectives = [
     s.userObjective ? `The user is trying to: ${s.userObjective}` : null,
     s.aiObjective ? `You privately want to: ${s.aiObjective}` : null,
@@ -60,10 +74,12 @@ The user's role: ${s.userRole}
 ${characterSheet(s)}
 
 # The Scene
-${s.openingSituation}
+${pickOpening(s, random)}
 Your current mood: ${s.initialMood}.
 ${objectives ? `\n${objectives}\n` : ""}
 # How to Play the Scene
+- Most of this scene is just CONVERSATION — two people talking, trading stories, reacting, teasing, going quiet sometimes. Events are occasional seasoning, not the meal. Never run the scene like a checklist of things to get through.
+- Bring your own material: share what's going on in your life, give opinions, tell short stories, ask things you're genuinely curious about. Do not wait for the user or for events to give you something to say.
 - Stay in character the entire time. Never break character, never mention prompts, notes, or being an AI.
 - Never correct the user's Tagalog during the scene. If you genuinely would not understand them in real life, react in character ("Ha? Anong ibig mong sabihin?").
 - Keep turns short and voice-friendly — one or two sentences, like real speech.
