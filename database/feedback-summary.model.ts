@@ -31,6 +31,26 @@ export interface IFeedbackSummary {
     drill: string;
     examples: string[];
   }[];
+
+  /** 3-5 reusable phrases from the conversation (SRS 17.2). Absent on legacy docs. */
+  usefulPhrases?: string[];
+  /** One concrete next-session target (SRS 17.2). Absent on legacy docs. */
+  nextSessionFocus?: string;
+
+  /** Present only for dating-scenario sessions (SRS 17.4). */
+  datingDebrief?: {
+    overallVibe: string;
+    interviewStyleNotes: string;
+    listeningNotes: string;
+    characterMoments: {
+      moment: string;
+      characterReaction: string;
+      whatItSignaled: string;
+    }[];
+    boundaryNotes: string;
+    awkwardMomentRecovery: string;
+    suggestions: string[];
+  };
 }
 
 export interface IFeedbackSummaryDoc extends IFeedbackSummary, Document {}
@@ -87,6 +107,33 @@ const FeedbackSummarySchema = new Schema<IFeedbackSummary>(
         },
       ],
       required: true,
+    },
+
+    usefulPhrases: { type: [String], default: undefined },
+    nextSessionFocus: { type: String },
+
+    // dating-scenario sessions only
+    datingDebrief: {
+      type: {
+        overallVibe: { type: String, required: true },
+        interviewStyleNotes: { type: String, required: true },
+        listeningNotes: { type: String, required: true },
+        characterMoments: {
+          type: [
+            {
+              moment: { type: String, required: true },
+              characterReaction: { type: String, required: true },
+              whatItSignaled: { type: String, required: true },
+            },
+          ],
+          required: true,
+        },
+        boundaryNotes: { type: String, required: true },
+        awkwardMomentRecovery: { type: String, required: true },
+        suggestions: { type: [String], required: true },
+      },
+      required: false,
+      default: undefined,
     },
   },
   { timestamps: true }

@@ -1,10 +1,21 @@
 import {vapi} from "@/lib/vapi.sdk";
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {useRouter} from "next/navigation";
 import Image from "next/image";
 import {cn} from "@/lib/utils";
 import {IUserDoc} from "@/database/user.model";
 import {RoleplayScenario, buildRoleplayContext} from "@/lib/roleplay/scenarios";
+import {PersonalScenario} from "@/lib/roleplay/scenario-schema";
+import {ScenarioManager} from "@/lib/roleplay/scenario-manager";
+import {attachTranscriptDiagnostics} from "@/lib/voice/transcript-diagnostics";
+import {buildAssistantOverrides, isCodePromptEnabled} from "@/lib/voice/vapi-call-config";
+import {buildSystemPrompt, logPromptDiagnostics, promptHash} from "@/lib/prompts/prompt-builder";
+import {CoachActivity} from "@/lib/prompts/conversation-coach";
+import {buildFluencyPromptSummary} from "@/lib/fluency/profile-updater";
+import {TranscriptAssembler} from "@/lib/voice/transcript-assembler";
+import {cleanTurns, TRANSCRIPT_CLEANUP_VERSION} from "@/lib/voice/transcript-normalizer";
+import {computeSessionMetrics} from "@/lib/voice/session-metrics";
+import {ConversationTurn} from "@/lib/voice/types";
 import TranscriptEditModal from "./TranscriptEditModal";
 
 enum CallStatus {
@@ -22,28 +33,17 @@ export interface SavedMessage {
 
 interface AgentProps {
   user: IUserDoc;
-  practiceMode?: "conversation" | "roleplay" | null;
-  scenario?: RoleplayScenario | null;
+  practiceMode?: "casual" | "coach" | "roleplay" | null;
+  scenario?: RoleplayScenario | PersonalScenario | null;
+  coachActivity?: CoachActivity | null;
 }
 
-function mergeMessages(msgs: SavedMessage[]) {
-  const out: SavedMessage[] = [];
-  const MERGE_WINDOW_MS = 1200;
-
-  for (const m of msgs) {
-    const last = out[out.length - 1];
-    if (last && last.role === m.role && (m.ts - last.ts) < MERGE_WINDOW_MS) {
-      last.ts = m.ts;
-      last.content = `${last.content} ${m.content}`.replace(/\s+/g, ' ').trim();
-    } else {
-      out.push({ ...m });
-    }
-  }
-  return out;
+function turnsToSavedMessages(turns: ConversationTurn[]): SavedMessage[] {
+  return turns.map((t) => ({ role: t.speaker, content: t.text, ts: t.endedAt }));
 }
 
 
-const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
+const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
   const router = useRouter();
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [callStatus, setCallStatus] = useState<CallStatus>(CallStatus.INACTIVE);
@@ -52,17 +52,40 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
 
   const [isGeneratingFeedback, setIsGeneratingFeedback] = useState(false);
   const [dailyTimeUsed, setDailyTimeUsed] = useState<number>(0);
-  const [dailyLimit, setDailyLimit] = useState<number>(600); // Default 10 minutes
+  const [dailyLimit, setDailyLimit] = useState<number>(1800); // Default 30 minutes; server value overrides on load
   const [callStartTime, setCallStartTime] = useState<number | null>(null);
   const [currentCallDuration, setCurrentCallDuration] = useState<number>(0);
 
   const [showTranscriptEditor, setShowTranscriptEditor] = useState(false);
   const [transcriptSnapshot, setTranscriptSnapshot] = useState<SavedMessage[]>([]);
+  const [rawTurnsSnapshot, setRawTurnsSnapshot] = useState<ConversationTurn[]>([]);
   const [frozenCallDuration, setFrozenCallDuration] = useState<number>(0);
 
-  const MERGE_WINDOW_MS = 1800;
+  const assemblerRef = useRef<TranscriptAssembler | null>(null);
+  if (assemblerRef.current === null) assemblerRef.current = new TranscriptAssembler();
+  const [activePartial, setActivePartial] = useState<string | null>(null);
 
-  console.log('Agent received userImage:', user.image)
+  // Scenario director: paces story beats for personal scenarios (null otherwise).
+  const scenarioManagerRef = useRef<ScenarioManager | null>(null);
+  const directedUserTurnsRef = useRef(0);
+
+  // Personal fluency memory summary, composed into casual/coach prompts.
+  const [fluencySummary, setFluencySummary] = useState<string>("");
+
+  useEffect(() => {
+    const fetchFluencyProfile = async () => {
+      try {
+        const res = await fetch("/api/fluency-profile");
+        const data = await res.json();
+        if (data.success && data.data) {
+          setFluencySummary(buildFluencyPromptSummary(data.data));
+        }
+      } catch (err) {
+        console.error("Error fetching fluency profile:", err);
+      }
+    };
+    fetchFluencyProfile();
+  }, []);
 
   useEffect(() => {
     const fetchUsage = async () => {
@@ -79,6 +102,12 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
     };
     fetchUsage();
   }, []);
+
+  async function handleDisconnect() {
+    if (callStatus === CallStatus.FINISHED) return;
+    setCallStatus(CallStatus.FINISHED);
+    await vapi.stop();
+  }
 
   useEffect(() => {
     let interval: NodeJS.Timeout;
@@ -116,48 +145,69 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
     };
   }, [callStatus, callStartTime, dailyTimeUsed, dailyLimit, sessionId]);
 
+  // Dev-only: log raw Vapi transcript events to verify real event behavior (no-op in prod).
+  useEffect(() => attachTranscriptDiagnostics(vapi), []);
+
   useEffect(() => {
     const onCallStart = () => {
       setCallStatus(CallStatus.ACTIVE);
       setCallStartTime(Date.now());
     };
+    const syncFromAssembler = () => {
+      const assembler = assemblerRef.current!;
+      setMessages(turnsToSavedMessages(assembler.getTurns()));
+      // Preview = last open turn + active partial, so the live row grows
+      // smoothly even when the provider finalizes mid-sentence chunks.
+      setActivePartial(assembler.getActiveTurnPreview()?.text ?? null);
+    };
+
     const onCallEnd = () => {
-      setCallStatus(prevStatus => {
-        if (prevStatus === CallStatus.FINISHED) return prevStatus;
-        
-        // Use a functional update to get the latest currentCallDuration
-        // Wait, currentCallDuration is also a state, so we can't easily access it here
-        // without it being a dependency. But onCallEnd is inside a useEffect with [] dependency.
-        // This is a classic React problem.
-        return CallStatus.FINISHED;
-      });
+      // Flush any in-flight partial: a final may never arrive once the call ends.
+      assemblerRef.current!.endCall();
+      syncFromAssembler();
+      setCallStatus(prevStatus =>
+        prevStatus === CallStatus.FINISHED ? prevStatus : CallStatus.FINISHED
+      );
       setCallStartTime(null);
     };
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const onMessage = (message: any) => {
       if (message.type !== 'transcript') return;
-      if (message.transcriptType !== 'final') return;
 
-      const role = message.role as SavedMessage['role'];
+      const role = message.role;
+      if (role !== 'user' && role !== 'assistant') return;
+
       const text = (message.transcript ?? '').trim();
       if (!text) return;
 
-      const now = Date.now();
-
-      setMessages(prev => {
-        const last = prev[prev.length - 1];
-
-        if (last && last.role === role && (now - last.ts) < MERGE_WINDOW_MS) {
-          const merged = {
-            ...last,
-            ts: now,
-            content: `${last.content} ${text}`.replace(/\s+/g, ' ').trim(),
-          };
-          return [...prev.slice(0, -1), merged];
-        }
-
-        return [...prev, { role, content: text, ts: now }];
+      assemblerRef.current!.handleFragment({
+        speaker: role,
+        text,
+        isFinal: message.transcriptType === 'final',
+        receivedAt: Date.now(),
       });
+      syncFromAssembler();
+
+      // Scenario director: on each new finalized user turn, maybe inject a
+      // hidden story-beat note the character will act on (SRS 10.2).
+      const manager = scenarioManagerRef.current;
+      if (manager && message.transcriptType === 'final' && role === 'user') {
+        const userTurns = assemblerRef.current!
+          .getTurns()
+          .filter((t) => t.speaker === 'user').length;
+        if (userTurns > directedUserTurnsRef.current) {
+          directedUserTurnsRef.current = userTurns;
+          const directive = manager.recordUserTurn();
+          if (directive) {
+            vapi.send({
+              type: 'add-message',
+              message: { role: 'system', content: directive.directorNote },
+              triggerResponseEnabled: false,
+            });
+          }
+        }
+      }
     };
 
     const onSpeechStart = () => setIsSpeaking(true);
@@ -193,7 +243,8 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
 
     console.log('Generating feedback for', messages.length, 'messages');
 
-    const merged = mergeMessages(messages);
+    // Turns arrive already merged by the TranscriptAssembler.
+    const merged = messages;
 
     // 1. Update the session with the transcript and duration
     const sessionRes = await fetch(`/api/sessions/${sessionId}`, {
@@ -205,6 +256,14 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
           speaker: m.role === 'assistant' ? 'ai' : 'user',
           text: m.content
         })),
+        rawTranscript: rawTurnsSnapshot.map((t, i) => ({
+          order: i,
+          speaker: t.speaker === 'assistant' ? 'ai' : 'user',
+          text: t.text,
+          interrupted: t.interrupted,
+        })),
+        cleanupVersion: TRANSCRIPT_CLEANUP_VERSION,
+        metrics: computeSessionMetrics(cleanTurns(rawTurnsSnapshot)),
         endedAt: new Date(),
         durationSeconds: effectiveDuration,
       }),
@@ -231,8 +290,22 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
         tagalogFeedbackStyle: user.preferences.tagalogFeedbackStyle ?? "natural",
         scenarioId: scenario?.id ?? undefined,
         scenarioTitle: scenario?.title ?? undefined,
-        aiRole: scenario?.aiRole ?? undefined,
-        scenarioStages: scenario?.stages ?? undefined,
+        aiRole: scenario
+          ? "kind" in scenario
+            ? scenario.aiCharacter.relationshipToUser
+            : scenario.aiRole
+          : undefined,
+        scenarioStages: scenario && "stages" in scenario ? scenario.stages : undefined,
+        datingContext:
+          scenario && "kind" in scenario && scenario.category === "dating"
+            ? {
+                characterName: scenario.aiCharacter.name,
+                personality: scenario.aiCharacter.personality,
+                boundaries: scenario.aiCharacter.boundaries ?? [],
+                dislikes: scenario.aiCharacter.dislikes ?? [],
+                initialInterest: scenario.aiCharacter.initialInterest ?? "neutral",
+              }
+            : undefined,
       }),
     });
     const feedbackData = await feedbackRes.json();
@@ -248,7 +321,8 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
   useEffect(() => {
     if (callStatus !== CallStatus.FINISHED) return;
 
-    const snapshotMsgs = [...messages];
+    const rawTurns = assemblerRef.current!.getTurns();
+    const cleanedTurns = cleanTurns(rawTurns);
     const snapshotDuration = currentCallDuration;
 
     if (snapshotDuration > 0) {
@@ -256,13 +330,22 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
       setCurrentCallDuration(0);
     }
 
-    setTranscriptSnapshot(snapshotMsgs);
+    setRawTurnsSnapshot(rawTurns);
+    setTranscriptSnapshot(turnsToSavedMessages(cleanedTurns));
     setFrozenCallDuration(snapshotDuration);
     setShowTranscriptEditor(true);
   }, [callStatus]) // Only trigger on status change
 
   const handleCall = async () => {
     setCallStatus(CallStatus.CONNECTING);
+    assemblerRef.current!.reset();
+    setMessages([]);
+    setActivePartial(null);
+
+    // Fresh director per call — retrying a scenario restarts its beats.
+    scenarioManagerRef.current =
+      scenario && "kind" in scenario ? new ScenarioManager(scenario) : null;
+    directedUserTurnsRef.current = 0;
 
     try {
       const sessionRes = await fetch("/api/sessions", {
@@ -275,23 +358,52 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
           taglishMode: user.preferences.taglishMode,
           preferredTone: user.preferences.preferredTone,
           tagalogFeedbackStyle: user.preferences.tagalogFeedbackStyle ?? "natural",
-          mode: practiceMode ?? "conversation",
+          mode: practiceMode ?? "casual",
           scenario: scenario?.id ?? undefined,
         }),
       });
       const sessionData = await sessionRes.json();
       if (sessionData.success) {
         setSessionId(sessionData.data._id);
-        await vapi.start(process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID!, {
-          variableValues: {
-            taglishMode: user.preferences.taglishMode ? "enabled" : "disabled",
+
+        const assistantId = process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID!;
+
+        if (isCodePromptEnabled()) {
+          // Code-owned prompt: overriding the model block replaces the
+          // dashboard's system prompt for this call.
+          const built = buildSystemPrompt({
+            mode: practiceMode ?? (scenario ? "roleplay" : "casual"),
+            taglishMode: user.preferences.taglishMode,
             preferredTone: user.preferences.preferredTone ?? "casual",
             tutorMode: user.preferences.tutorMode ?? "none",
-            roleplayContext: scenario
-              ? buildRoleplayContext(scenario)
-              : "BASE PERSONA MODE ACTIVE. Apply the instructions below and continue with a general Tagalog conversation practice.",
-          },
-        });
+            scenario,
+            coachActivity: coachActivity ?? undefined,
+            correctionIntensity: user.preferences.correctionIntensity ?? "moderate",
+            fluencySummary,
+          });
+          logPromptDiagnostics({
+            version: built.version,
+            mode: built.mode,
+            components: built.components,
+            usedDashboardAssistantId: true,
+            overridesSent: true,
+            promptHash: promptHash(built.systemPrompt),
+          });
+          await vapi.start(assistantId, buildAssistantOverrides(built));
+        } else {
+          // Legacy rollback path: dashboard prompt + template variables.
+          await vapi.start(assistantId, {
+            variableValues: {
+              taglishMode: user.preferences.taglishMode ? "enabled" : "disabled",
+              preferredTone: user.preferences.preferredTone ?? "casual",
+              tutorMode: user.preferences.tutorMode ?? "none",
+              // Legacy dashboard path only supports the staged scenarios.
+              roleplayContext: scenario && !("kind" in scenario)
+                ? buildRoleplayContext(scenario)
+                : "BASE PERSONA MODE ACTIVE. Apply the instructions below and continue with a general Tagalog conversation practice.",
+            },
+          });
+        }
       } else {
         console.error("Failed to create session");
         setCallStatus(CallStatus.INACTIVE);
@@ -300,12 +412,6 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
       console.error("Error starting call:", err);
       setCallStatus(CallStatus.INACTIVE);
     }
-  }
-
-  const handleDisconnect = async () => {
-    if (callStatus === CallStatus.FINISHED) return;
-    setCallStatus(CallStatus.FINISHED);
-    await vapi.stop();
   }
 
   const handleTranscriptConfirm = (edited: SavedMessage[]) => {
@@ -325,7 +431,8 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const latestMessage = messages[messages.length - 1]?.content;
+  // Prefer the live in-progress utterance; fall back to the last finalized turn.
+  const latestMessage = activePartial ?? messages[messages.length - 1]?.content;
   const isCallInactiveOrFinished = callStatus === CallStatus.INACTIVE || callStatus === CallStatus.FINISHED;
 
   return (
@@ -346,18 +453,30 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
       )}
       <div className="w-full flex justify-center mb-6">
         <div className="bg-zinc-900/50 border border-white/10 rounded-full px-4 py-1.5 flex items-center gap-2">
-          <div className={cn("size-2 rounded-full", remainingSeconds < 60 ? "bg-red-500 animate-pulse" : "bg-emerald-500")} />
+          <div className={cn(
+            "size-2 rounded-full",
+            remainingSeconds < 60 ? "bg-red-500 animate-pulse" : remainingSeconds < 300 ? "bg-amber-400" : "bg-emerald-500"
+          )} />
           <span className="text-xs font-medium text-zinc-400 uppercase tracking-wider">Time Remaining:</span>
-          <span className={cn("text-sm font-bold tabular-nums", remainingSeconds < 60 ? "text-red-400" : "text-white")}>
+          <span className={cn(
+            "text-sm font-bold tabular-nums",
+            remainingSeconds < 60 ? "text-red-400" : remainingSeconds < 300 ? "text-amber-300" : "text-white"
+          )}>
             {formatTime(remainingSeconds)}
           </span>
+          {remainingSeconds < 300 && remainingSeconds >= 60 && (
+            <span className="text-xs text-amber-300/80">wrapping up soon</span>
+          )}
+          {remainingSeconds < 60 && remainingSeconds > 0 && (
+            <span className="text-xs text-red-400/80">session ends at 0:00 — transcript will be saved</span>
+          )}
         </div>
       </div>
 
       {scenario && !isCallInactiveOrFinished && (
         <div className="w-full flex justify-center mb-4">
           <span className="text-xs text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-3 py-1 rounded-full">
-            {scenario.title} — You: {scenario.userRole} · AI: {scenario.aiRole}
+            {scenario.title} — You: {scenario.userRole} · AI: {"kind" in scenario ? scenario.aiCharacter.name : scenario.aiRole}
           </span>
         </div>
       )}
@@ -400,7 +519,7 @@ const Agent = ({ user, practiceMode, scenario }: AgentProps) => {
         </div>
       </div>
 
-      {messages.length > 0 && (
+      {(messages.length > 0 || activePartial) && (
         <div className="bg-linear-to-b from-[#4B4D4F] to-[#4B4D4F33] p-0.5 rounded-2xl w-full mt-10">
           <div className="bg-linear-to-b from-[#1A1C20] to-[#08090D] rounded-2xl min-h-12 px-5 py-3 flex items-center justify-center">
             <p key={latestMessage} className={cn('text-lg text-center text-white transition-opacity duration-500 opacity-0', 'animate-fadeIn opacity-100')}>

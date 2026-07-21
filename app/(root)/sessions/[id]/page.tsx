@@ -233,6 +233,48 @@ export default function SessionSummaryPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Column: Feedback */}
         <div className="lg:col-span-2 space-y-8">
+          {/* Speaking metrics strip (SRS 20/22.6: minimal, high-signal only) */}
+          {session.metrics && (
+            <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div>
+                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1">Your talk share</p>
+                  <p className={`text-2xl font-bold tabular-nums ${
+                    (session.metrics.userTalkRatio ?? 0) >= 0.65 ? "text-emerald-400" : "text-amber-400"
+                  }`}>
+                    {session.metrics.userTalkRatio !== undefined
+                      ? `${Math.round(session.metrics.userTalkRatio * 100)}%`
+                      : "—"}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">target 65%+</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1">Tagalog (est.)</p>
+                  <p className="text-2xl font-bold tabular-nums text-zinc-200">
+                    {session.metrics.estimatedTagalogRatio !== undefined
+                      ? `${Math.round(session.metrics.estimatedTagalogRatio * 100)}%`
+                      : "—"}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">of your words</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1">Longest turn</p>
+                  <p className="text-2xl font-bold tabular-nums text-zinc-200">{session.metrics.longestUserTurnWords}</p>
+                  <p className="text-[11px] text-zinc-500">words in one go</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1">AI verbosity</p>
+                  <p className={`text-2xl font-bold tabular-nums ${
+                    session.metrics.assistantTurnsOverWordLimit === 0 ? "text-emerald-400" : "text-amber-400"
+                  }`}>
+                    {session.metrics.assistantTurnsOverWordLimit}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">turns over 35 words</p>
+                </div>
+              </div>
+            </section>
+          )}
+
           {feedback ? (
             <>
               {/* Overview Section */}
@@ -343,6 +385,89 @@ export default function SessionSummaryPage() {
                   ))}
                 </div>
               </section>
+
+              {/* Dating Debrief (dating scenarios only) */}
+              {feedback.datingDebrief && (
+                <section className="bg-rose-600/10 border border-rose-500/20 rounded-2xl p-6">
+                  <h2 className="text-xl font-semibold mb-2 flex items-center gap-2 text-rose-300">
+                    <span>💐</span> Date Debrief
+                  </h2>
+                  <p className="text-sm text-zinc-400 mb-6 leading-relaxed">{feedback.datingDebrief.overallVibe}</p>
+
+                  <div className="space-y-4">
+                    {feedback.datingDebrief.characterMoments.length > 0 && (
+                      <div className="space-y-3">
+                        <p className="text-[10px] font-bold text-rose-400/80 uppercase tracking-widest">How she reacted</p>
+                        {feedback.datingDebrief.characterMoments.map((m, i) => (
+                          <div key={i} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-1.5">
+                            <p className="text-sm text-zinc-300 leading-snug">{m.moment}</p>
+                            <p className="text-sm text-rose-200/90 leading-snug">→ {m.characterReaction}</p>
+                            <p className="text-xs text-zinc-500 leading-relaxed">{m.whatItSignaled}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {[
+                        { label: "Conversation flow", text: feedback.datingDebrief.interviewStyleNotes },
+                        { label: "Listening", text: feedback.datingDebrief.listeningNotes },
+                        { label: "Boundaries", text: feedback.datingDebrief.boundaryNotes },
+                        { label: "Awkward moments", text: feedback.datingDebrief.awkwardMomentRecovery },
+                      ].map((item) => (
+                        <div key={item.label} className="bg-zinc-950/50 rounded-xl p-3">
+                          <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1">{item.label}</p>
+                          <p className="text-sm text-zinc-300 leading-relaxed">{item.text}</p>
+                        </div>
+                      ))}
+                    </div>
+
+                    {feedback.datingDebrief.suggestions.length > 0 && (
+                      <div className="bg-zinc-950/50 rounded-xl p-3">
+                        <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">For next time (with this character)</p>
+                        <ul className="space-y-1.5">
+                          {feedback.datingDebrief.suggestions.map((s, i) => (
+                            <li key={i} className="text-sm text-zinc-300 leading-relaxed flex gap-2">
+                              <span className="shrink-0 text-rose-400/70">•</span>
+                              <span>{s}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {/* Useful Phrases */}
+              {feedback.usefulPhrases && feedback.usefulPhrases.length > 0 && (
+                <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6">
+                  <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                    <span className="text-emerald-400">🗣️</span> Phrases Worth Stealing
+                  </h2>
+                  <div className="flex flex-wrap gap-2">
+                    {feedback.usefulPhrases.map((phrase, i) => (
+                      <span
+                        key={i}
+                        className="text-sm text-emerald-100 bg-emerald-600/10 border border-emerald-500/20 px-3 py-1.5 rounded-full leading-snug"
+                      >
+                        {phrase}
+                      </span>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Next Session Focus */}
+              {feedback.nextSessionFocus && (
+                <section className="bg-amber-600/10 border border-amber-500/20 rounded-2xl p-5 flex items-start gap-3">
+                  <span className="text-xl">🎯</span>
+                  <div>
+                    <p className="text-[10px] font-bold text-amber-400/80 uppercase tracking-widest mb-1">Next Session Focus</p>
+                    <p className="text-sm text-amber-100 leading-relaxed font-medium">{feedback.nextSessionFocus}</p>
+                  </div>
+                </section>
+              )}
 
               {/* Next Practice Section */}
               <section className="bg-indigo-600/10 border border-indigo-500/20 rounded-2xl p-6">
