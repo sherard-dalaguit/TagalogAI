@@ -7,7 +7,7 @@
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb)
 ![NextAuth](https://img.shields.io/badge/NextAuth-v5-purple)
 ![Vapi](https://img.shields.io/badge/Vapi.ai-Voice-orange)
-![OpenAI](https://img.shields.io/badge/OpenAI-gpt--5-412991?logo=openai)
+![OpenAI](https://img.shields.io/badge/OpenAI-gpt--6.2--sol-412991?logo=openai)
 
 ---
 
@@ -71,7 +71,7 @@ After the user confirms the transcript:
 
 1. `PATCH /api/sessions/[id]` saves the final transcript, `endedAt`, and `durationSeconds`
 2. `POST /api/feedback/[id]` calls `runAIReview()` in `lib/server/runAIReview.ts`
-3. `runAIReview()` extracts only the user's spoken lines and sends them to **OpenAI gpt-5** with `zodTextFormat` structured output
+3. `runAIReview()` extracts only the user's spoken lines and sends them to **OpenAI gpt-6.2-sol** with `zodTextFormat` structured output
 4. The system prompt is assembled dynamically from five blocks:
    - Ground rules (evidence-based, no invented content)
    - Tagalog-specific analysis focus (particles, aspect markers, pronouns, naturalness)
@@ -105,7 +105,7 @@ Client-initiated requests (settings updates, session patches) go through Next.js
 | Database | MongoDB Atlas + Mongoose |
 | Auth | NextAuth v5 beta — Google, GitHub |
 | Voice | Vapi.ai Web SDK |
-| AI Feedback | OpenAI gpt-5 with Zod structured output |
+| AI Feedback | OpenAI gpt-6.2-sol with Zod structured output |
 | Forms | React Hook Form + Zod |
 | Deployment | Vercel |
 
@@ -157,7 +157,7 @@ tagalogai/
 │   ├── vapi.sdk.ts                  # Vapi singleton instance
 │   ├── server/
 │   │   ├── openai.ts                # OpenAI client init
-│   │   ├── runAIReview.ts           # Feedback generation — prompt assembly + gpt-5 call
+│   │   ├── runAIReview.ts           # Feedback generation — prompt assembly + gpt-6.2-sol call
 │   │   └── usage.ts                 # Daily limit logic (DAILY_LIMIT_SECONDS = 600)
 │   └── roleplay/
 │       └── scenarios.ts             # 10 scenario definitions + buildRoleplayContext()

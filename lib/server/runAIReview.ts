@@ -290,7 +290,7 @@ export async function runAIReview(
 
   try {
     const response = await openai.responses.create({
-      model: "gpt-5",
+      model: "gpt-6.2-sol",
       instructions: systemPrompt,
       input: [userMessage],
       text: { format: zodTextFormat(outputSchema, "analysis_output") }
