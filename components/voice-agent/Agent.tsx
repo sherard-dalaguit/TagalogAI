@@ -8,6 +8,7 @@ import {RoleplayScenario, buildRoleplayContext} from "@/lib/roleplay/scenarios";
 import {PersonalScenario} from "@/lib/roleplay/scenario-schema";
 import {ScenarioManager} from "@/lib/roleplay/scenario-manager";
 import {attachTranscriptDiagnostics} from "@/lib/voice/transcript-diagnostics";
+import {attachLatencyProbe} from "@/lib/voice/latency-probe-attach";
 import {buildAssistantOverrides, isCodePromptEnabled} from "@/lib/voice/vapi-call-config";
 import {buildSystemPrompt, logPromptDiagnostics, promptHash} from "@/lib/prompts/prompt-builder";
 import {CoachActivity} from "@/lib/prompts/conversation-coach";
@@ -16,6 +17,7 @@ import {TranscriptAssembler} from "@/lib/voice/transcript-assembler";
 import {cleanTurns, TRANSCRIPT_CLEANUP_VERSION} from "@/lib/voice/transcript-normalizer";
 import {computeSessionMetrics} from "@/lib/voice/session-metrics";
 import {ConversationTurn} from "@/lib/voice/types";
+import {deliverFeedback} from "@/lib/feedback/deliver-feedback";
 import TranscriptEditModal from "./TranscriptEditModal";
 
 enum CallStatus {
@@ -51,6 +53,12 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
   const [sessionId, setSessionId] = useState<string | null>(null);
 
   const [isGeneratingFeedback, setIsGeneratingFeedback] = useState(false);
+  // Set when feedback fails; holds what "Try again" needs to resume.
+  const [failedFeedback, setFailedFeedback] = useState<{
+    messages: SavedMessage[];
+    duration: number;
+    transcriptSaved: boolean;
+  } | null>(null);
   const [dailyTimeUsed, setDailyTimeUsed] = useState<number>(0);
   const [dailyLimit, setDailyLimit] = useState<number>(1800); // Default 30 minutes; server value overrides on load
   const [callStartTime, setCallStartTime] = useState<number | null>(null);
@@ -148,6 +156,9 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
   // Dev-only: log raw Vapi transcript events to verify real event behavior (no-op in prod).
   useEffect(() => attachTranscriptDiagnostics(vapi), []);
 
+  // Opt-in response-latency measurement (NEXT_PUBLIC_LATENCY_PROBE=true; see docs/latency-measurement.md).
+  useEffect(() => attachLatencyProbe(vapi), []);
+
   useEffect(() => {
     const onCallStart = () => {
       setCallStatus(CallStatus.ACTIVE);
@@ -232,8 +243,12 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
     }
   }, [])
 
-  const handleGenerateFeedback = async (messages: SavedMessage[], durationOverride?: number) => {
-    setIsGeneratingFeedback(true);
+  const handleGenerateFeedback = async (
+    messages: SavedMessage[],
+    durationOverride?: number,
+    previous?: { transcriptSaved: boolean },
+  ) => {
+    setFailedFeedback(null);
     const effectiveDuration = durationOverride ?? currentCallDuration;
     if (messages.length === 0 && effectiveDuration === 0) {
       console.log('No messages or duration to generate feedback for.');
@@ -241,16 +256,16 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
       return;
     }
 
+    setIsGeneratingFeedback(true);
     console.log('Generating feedback for', messages.length, 'messages');
 
     // Turns arrive already merged by the TranscriptAssembler.
     const merged = messages;
 
-    // 1. Update the session with the transcript and duration
-    const sessionRes = await fetch(`/api/sessions/${sessionId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const result = await deliverFeedback({
+      sessionId: sessionId!,
+      previous,
+      sessionPatch: {
         transcript: merged.map((m, i) => ({
           order: i,
           speaker: m.role === 'assistant' ? 'ai' : 'user',
@@ -266,18 +281,8 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
         metrics: computeSessionMetrics(cleanTurns(rawTurnsSnapshot)),
         endedAt: new Date(),
         durationSeconds: effectiveDuration,
-      }),
-    });
-
-    if (!sessionRes.ok) {
-      console.error('Error updating session transcript');
-    }
-
-    // 2. Generate and save feedback
-    const feedbackRes = await fetch(`/api/feedback/${sessionId}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      },
+      feedbackRequest: {
         userId: user._id,
         transcript: merged.map((m, i) => ({
           order: i,
@@ -306,15 +311,18 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
                 initialInterest: scenario.aiCharacter.initialInterest ?? "neutral",
               }
             : undefined,
-      }),
+      },
     });
-    const feedbackData = await feedbackRes.json();
 
-    if (feedbackData.success && feedbackData.data._id) {
+    if (result.ok) {
       router.push(`/sessions/${sessionId}`);
     } else {
-      console.log('Error saving feedback');
-      router.push('/');
+      setIsGeneratingFeedback(false);
+      setFailedFeedback({
+        messages,
+        duration: effectiveDuration,
+        transcriptSaved: result.transcriptSaved,
+      });
     }
   }
 
@@ -369,8 +377,7 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
         const assistantId = process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID!;
 
         if (isCodePromptEnabled()) {
-          // Code-owned prompt: overriding the model block replaces the
-          // dashboard's system prompt for this call.
+          // Code-owned prompt: fills {{systemPrompt}} in the dashboard assistant.
           const built = buildSystemPrompt({
             mode: practiceMode ?? (scenario ? "roleplay" : "casual"),
             taglishMode: user.preferences.taglishMode,
@@ -442,6 +449,45 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
           <div className="h-12 w-12 animate-spin rounded-full border-4 border-white/20 border-t-white" />
           <p className="text-sm font-medium text-white/70">Generating your feedback…</p>
           <p className="text-sm font-medium text-white/70">Pls be patient, AI is expensive so I chose the cheaper model and this might take a while...</p>
+        </div>
+      )}
+      {failedFeedback && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="feedback-error-title"
+          aria-describedby="feedback-error-message"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <div className="flex w-full max-w-md flex-col gap-5 rounded-2xl border border-white/10 bg-zinc-900 p-6 text-center">
+            <div className="flex flex-col gap-2">
+              <h2 id="feedback-error-title" className="text-lg font-semibold text-white">
+                {failedFeedback.transcriptSaved
+                  ? "We couldn't generate your feedback"
+                  : "We couldn't save your session"}
+              </h2>
+              <p id="feedback-error-message" className="text-sm text-zinc-300">
+                {failedFeedback.transcriptSaved
+                  ? "Your transcript is saved. Try again to get your feedback."
+                  : "Your transcript isn't saved yet. Check your connection and try again. If you leave now, you'll lose it."}
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <button
+                autoFocus
+                className="rounded-full bg-[#10b981] px-7 py-3 text-sm font-bold text-white transition-colors hover:bg-[#059669] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+                onClick={() => handleGenerateFeedback(failedFeedback.messages, failedFeedback.duration, failedFeedback)}
+              >
+                Try again
+              </button>
+              <button
+                className="rounded-full px-7 py-3 text-sm font-medium text-zinc-300 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
+                onClick={() => router.push('/dashboard')}
+              >
+                Go to dashboard
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {showTranscriptEditor && (

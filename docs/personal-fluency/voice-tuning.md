@@ -1,18 +1,17 @@
 # Voice Interruption & Pacing Tuning
 
-The app sends conversational pacing settings as assistant overrides on every call
-(`lib/voice/vapi-call-config.ts`). Dashboard values for these are superseded while
-overrides are active.
+Pacing is set on the Vapi dashboard assistant, not in code: restricted public keys
+reject pacing overrides (see [vapi-dashboard-migration.md](vapi-dashboard-migration.md)).
 
 ## Knobs
 
-| Env var | Default | Meaning | Tradeoff |
+| Assistant field | Value | Meaning | Tradeoff |
 |---|---|---|---|
-| `NEXT_PUBLIC_VAPI_WAIT_SECONDS` | `0.8` | Silence after you stop before the AI replies | Higher = tolerates thinking pauses mid-thought; lower = snappier but cuts you off |
-| `NEXT_PUBLIC_VAPI_BARGE_WORDS` | `1` | Words you must say to cut the AI off | Lower = instant barge-in; may trigger on backchannels ("oo", "mm") |
-| `NEXT_PUBLIC_VAPI_BACKOFF_SECONDS` | `1` | AI silence after being interrupted | Higher = more room to take the floor |
+| `startSpeakingPlan.waitSeconds` | `0.8` | Silence after you stop before the AI replies | Higher = tolerates thinking pauses mid-thought; lower = snappier but cuts you off |
+| `stopSpeakingPlan.numWords` | `1` | Words you must say to cut the AI off | Lower = instant barge-in; may trigger on backchannels ("oo", "mm") |
+| `stopSpeakingPlan.backoffSeconds` | `1` | AI silence after being interrupted | Higher = more room to take the floor |
 
-Restart the dev server after changing values.
+Publish the assistant after changing values.
 
 ## Manual real-call regression checklist
 
@@ -26,7 +25,7 @@ Run after any pacing/prompt change (these cannot be unit-tested):
 3. **Filler tolerance**: use "ano...", "parang..." mid-sentence.
    → same as above; no premature reply.
 4. **Latency feel**: after you clearly finish a sentence, the AI should start
-   replying in roughly a second. If it feels laggy, lower `WAIT_SECONDS`; if it
+   replying in roughly a second. If it feels laggy, lower `waitSeconds`; if it
    keeps cutting you off, raise it.
 5. **Backoff**: interrupt the AI, then stay silent.
    → AI waits (~backoff) before resuming, and does not restart its cancelled monologue.
