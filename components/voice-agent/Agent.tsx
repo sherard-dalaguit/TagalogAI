@@ -8,6 +8,7 @@ import {RoleplayScenario, buildRoleplayContext} from "@/lib/roleplay/scenarios";
 import {PersonalScenario} from "@/lib/roleplay/scenario-schema";
 import {ScenarioManager} from "@/lib/roleplay/scenario-manager";
 import {attachTranscriptDiagnostics} from "@/lib/voice/transcript-diagnostics";
+import {attachLatencyProbe} from "@/lib/voice/latency-probe-attach";
 import {buildAssistantOverrides, isCodePromptEnabled} from "@/lib/voice/vapi-call-config";
 import {buildSystemPrompt, logPromptDiagnostics, promptHash} from "@/lib/prompts/prompt-builder";
 import {CoachActivity} from "@/lib/prompts/conversation-coach";
@@ -147,6 +148,9 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
 
   // Dev-only: log raw Vapi transcript events to verify real event behavior (no-op in prod).
   useEffect(() => attachTranscriptDiagnostics(vapi), []);
+
+  // Opt-in response-latency measurement (NEXT_PUBLIC_LATENCY_PROBE=true; see docs/latency-measurement.md).
+  useEffect(() => attachLatencyProbe(vapi), []);
 
   useEffect(() => {
     const onCallStart = () => {
