@@ -369,8 +369,7 @@ const Agent = ({ user, practiceMode, scenario, coachActivity }: AgentProps) => {
         const assistantId = process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID!;
 
         if (isCodePromptEnabled()) {
-          // Code-owned prompt: overriding the model block replaces the
-          // dashboard's system prompt for this call.
+          // Code-owned prompt: fills {{systemPrompt}} in the dashboard assistant.
           const built = buildSystemPrompt({
             mode: practiceMode ?? (scenario ? "roleplay" : "casual"),
             taglishMode: user.preferences.taglishMode,

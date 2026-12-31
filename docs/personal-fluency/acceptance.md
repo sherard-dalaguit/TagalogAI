@@ -12,13 +12,9 @@ Added by the redesign (all optional, shown with defaults):
 
 ```
 NEXT_PUBLIC_USE_CODE_PROMPT=true    # false = rollback to dashboard prompt
-NEXT_PUBLIC_VAPI_MODEL=gpt-4o       # model sent with prompt overrides
 NEXT_PUBLIC_TRANSCRIPT_DEBUG=false  # force transcript event diagnostics
 DAILY_VOICE_LIMIT_MINUTES=30
 USAGE_TIMEZONE=                     # IANA name; SET THIS on UTC hosts (e.g. Vercel)
-NEXT_PUBLIC_VAPI_WAIT_SECONDS=0.8
-NEXT_PUBLIC_VAPI_BARGE_WORDS=1
-NEXT_PUBLIC_VAPI_BACKOFF_SECONDS=1
 ```
 
 ## Full smoke-test checklist
@@ -28,9 +24,8 @@ Run `npm run dev`, DevTools console on **Verbose** (diagnostics use console.debu
 
 1. **Prompt ownership**: start a Casual call → `[prompt-diag]` shows
    `version: 2026-07-personal-fluency-v6`, `overridesSent: true`, components
-   including `conversation-contract` and `casual-immersion`. If the AI says the
-   session settings did not load, the dashboard fallback fired — overrides are
-   not reaching Vapi.
+   including `conversation-contract` and `casual-immersion`. If the AI ignores
+   the persona, check that the dashboard prompt is exactly `{{systemPrompt}}`.
 2. **Casual behavior**: say "Pagod ako sa trabaho today." → short friend-like
    reaction, no advice, no correction, not a question every turn.
 3. **Coach mode**: pick Rapid-Fire → fast short questions; corrections one at a
@@ -52,18 +47,16 @@ Run `npm run dev`, DevTools console on **Verbose** (diagnostics use console.debu
 
 ## Vapi dashboard verification
 
-The dashboard must contain only the fallback wrapper prompt (see
-[vapi-dashboard-migration.md](vapi-dashboard-migration.md) for the exact text and
-rollback). Voice, transcriber, and first message stay dashboard-owned. The
-dashboard model should match `NEXT_PUBLIC_VAPI_MODEL` or be knowingly superseded.
+The dashboard prompt must be exactly `{{systemPrompt}}` (see
+[vapi-dashboard-migration.md](vapi-dashboard-migration.md)). Model, pacing, voice,
+transcriber, and first message are dashboard-owned.
 **Repository changes never update the dashboard — any dashboard change is manual.**
 
 ## Rollback
 
 - Prompt: `NEXT_PUBLIC_USE_CODE_PROMPT=false` (restore full dashboard prompt from
-  `lib/prompts/base-persona.ts` if it was already reduced).
-- Pacing: unset the three pacing env vars → defaults; dashboard plans apply only
-  if the overrides stop being sent.
+  `lib/prompts/base-persona.ts` first).
+- Pacing: edit the dashboard assistant (values in [voice-tuning.md](voice-tuning.md)).
 - Limit: `DAILY_VOICE_LIMIT_MINUTES=10` reproduces the old allowance.
 - Any commit is individually revertable; each was kept working and self-contained.
 
